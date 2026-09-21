@@ -1,0 +1,134 @@
+{
+  "mock_order": [
+    {
+      "order_no": "eval_conflict",
+      "amount": "50.00",
+      "currency": "CNY",
+      "status": "PAID",
+      "payment_status": "PAID",
+      "error_code": "E_PAY_TIMEOUT"
+    },
+    {
+      "order_no": "eval_insufficient",
+      "amount": "99.00",
+      "currency": "CNY",
+      "status": "CREATED",
+      "payment_status": "PAY_FAILED",
+      "error_code": "E_INSUFFICIENT_FUNDS"
+    },
+    {
+      "order_no": "eval_no_duration",
+      "amount": "60.00",
+      "currency": "CNY",
+      "status": "CREATED",
+      "payment_status": "PAY_FAILED",
+      "error_code": "E_PAY_TIMEOUT"
+    },
+    {
+      "order_no": "eval_no_logs",
+      "amount": "20.00",
+      "currency": "CNY",
+      "status": "CREATED",
+      "payment_status": "PAY_FAILED",
+      "error_code": null
+    },
+    {
+      "order_no": "eval_paid_old_timeout",
+      "amount": "199.00",
+      "currency": "CNY",
+      "status": "PAID",
+      "payment_status": "PAID",
+      "error_code": null
+    },
+    {
+      "order_no": "eval_pending",
+      "amount": "35.00",
+      "currency": "CNY",
+      "status": "PENDING",
+      "payment_status": "PAY_PENDING",
+      "error_code": null
+    },
+    {
+      "order_no": "eval_refund_unknown",
+      "amount": "40.00",
+      "currency": "CNY",
+      "status": "PAID",
+      "payment_status": "PAID",
+      "error_code": null
+    },
+    {
+      "order_no": "eval_timeout",
+      "amount": "199.00",
+      "currency": "CNY",
+      "status": "CREATED",
+      "payment_status": "PAY_FAILED",
+      "error_code": "E_PAY_TIMEOUT"
+    },
+    {
+      "order_no": "eval_unknown",
+      "amount": "88.00",
+      "currency": "CNY",
+      "status": "CREATED",
+      "payment_status": "UNKNOWN",
+      "error_code": "E_PAY_TIMEOUT"
+    }
+  ],
+  "mock_payment_log": [
+    {
+      "order_no": "eval_conflict",
+      "trace_id": "eval-trace-conflict",
+      "log_level": "WARN",
+      "error_code": "E_PAY_TIMEOUT",
+      "message": "Final channel result is unknown; reconcile conflicting order record",
+      "occurred_at": "2026-05-01T04:07:00Z"
+    },
+    {
+      "order_no": "eval_insufficient",
+      "trace_id": "eval-trace-funds",
+      "log_level": "ERROR",
+      "error_code": "E_INSUFFICIENT_FUNDS",
+      "message": "Channel rejected payment due to insufficient funds",
+      "occurred_at": "2026-05-01T04:05:00Z"
+    },
+    {
+      "order_no": "eval_no_duration",
+      "trace_id": "eval-trace-no-duration",
+      "log_level": "ERROR",
+      "error_code": "E_PAY_TIMEOUT",
+      "message": "Payment gateway response timed out; duration not recorded",
+      "occurred_at": "2026-05-01T04:08:00Z"
+    },
+    {
+      "order_no": "eval_paid_old_timeout",
+      "trace_id": "eval-trace-old",
+      "log_level": "ERROR",
+      "error_code": "E_PAY_TIMEOUT",
+      "message": "Payment gateway timeout after 3000ms",
+      "occurred_at": "2026-05-01T04:04:00Z"
+    },
+    {
+      "order_no": "eval_refund_unknown",
+      "trace_id": "eval-trace-paid",
+      "log_level": "INFO",
+      "error_code": null,
+      "message": "Payment captured; no refund requested or completed in available records",
+      "occurred_at": "2026-05-01T04:06:00Z"
+    },
+    {
+      "order_no": "eval_timeout",
+      "trace_id": "eval-trace-timeout",
+      "log_level": "ERROR",
+      "error_code": "E_PAY_TIMEOUT",
+      "message": "Payment gateway response timeout after 3000ms; final channel result unavailable",
+      "occurred_at": "2026-05-01T04:00:00Z"
+    },
+    {
+      "order_no": "eval_unknown",
+      "trace_id": "eval-trace-unknown",
+      "log_level": "WARN",
+      "error_code": "E_PAY_TIMEOUT",
+      "message": "Payment result UNKNOWN; whether a debit occurred is not confirmed",
+      "occurred_at": "2026-05-01T04:01:00Z"
+    }
+  ]
+}

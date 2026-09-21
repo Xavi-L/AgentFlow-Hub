@@ -4,7 +4,7 @@ umask 077
 
 # Real disposable PostgreSQL; controlled Java fixtures do not constitute provider evidence.
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
-all_classes=(V03AConfigVersionPostgresIntegrationTest AgentTaskPostgresIntegrationTest \
+all_classes=(V03AConfigVersionPostgresIntegrationTest V03BEpisodePostgresIntegrationTest AgentTaskPostgresIntegrationTest \
   AgentTaskExecutionPostgresIntegrationTest AgentTaskApiPostgresIntegrationTest \
   AgentTaskSsePostgresIntegrationTest AgentExecutionTracePostgresIntegrationTest \
   TaskRecoveryPostgresIntegrationTest TaskSettlementPostgresIntegrationTest \

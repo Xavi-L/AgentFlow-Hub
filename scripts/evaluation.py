@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""V0.3-A local evaluation coordination. No scoring or task execution internals."""
+"""V0.3 local evaluation coordination, offline metrics and read-only Episode export."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +21,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import types
+
+
+def _core():
+    return types.SimpleNamespace(**globals())
 
 ALGORITHM = "config-canonical-json-v1"
 TERMINALS = {"COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT"}
@@ -377,6 +382,7 @@ def create_run(suite, run_dir, client):
             executions.append({"caseExecutionId": execution_id, "caseId": case["caseId"], "trialIndex": trial,
                                "userInput": case["userInput"], "expected": case.get("expected"),
                                "requiredJudgments": case.get("requiredJudgments", []),
+                               **{k: case[k] for k in ("relevance", "quality", "rubricRef", "expectedAdmissionError") if k in case},
                                "clientRequestId": key,
                                "request": {"method": "POST", "path": f"/agents/{agent}/tasks",
                                            "headers": {"Idempotency-Key": key},
@@ -394,6 +400,8 @@ def create_run(suite, run_dir, client):
                                 "concurrency": 1, "order": "DECLARED", "randomSeed": None},
                 "budget": budget, "perTaskBudget": per_task, "plannedTaskCount": total,
                 "plannedMaximumTokens": total * per_task["maxTotalTokens"], "cases": executions}
+    if "actualEvidence" in suite:
+        manifest["actualEvidence"] = suite["actualEvidence"]
     manifest["manifestHash"] = content_hash(manifest)
     directory = Path(run_dir)
     try:
@@ -608,6 +616,14 @@ def execute(run_dir, client, hook=lambda _point, _case: None):
                 if reason:
                     journal.append("RUN_STOPPED", reason=reason)
                     break
+            if state["state"] == "PLANNED":
+                try:
+                    hook("before_submit", case)
+                except EvaluationError as exc:
+                    if str(exc) != "ENVIRONMENT_DRIFT":
+                        raise
+                    journal.append("RUN_STOPPED", reason="ENVIRONMENT_DRIFT")
+                    break
             if state["state"] in ("PLANNED", "SUBMITTING", "SUBMISSION_UNKNOWN"):
                 submit(case, state, manifest, journal, client, hook)
             state = states(manifest, journal)[case["caseExecutionId"]]
@@ -619,14 +635,17 @@ def execute(run_dir, client, hook=lambda _point, _case: None):
 def _report(directory, manifest, journal):
     current = states(manifest, journal)
     rows = []
+    evidence_by_case = {}
     for case in manifest["cases"]:
         state = current[case["caseExecutionId"]]
         if state.get("artifact"):
             path = Path(state["artifact"])
             if path.parts[0] != "artifacts" or len(path.parts) != 2 or path.name in (".", ".."):
                 raise EvaluationError("ARTIFACT_PATH_INVALID")
-            if content_hash(read_json(directory / path)) != state["artifactHash"]:
+            evidence = read_json(directory / path)
+            if content_hash(evidence) != state["artifactHash"]:
                 raise EvaluationError("ARTIFACT_HASH_MISMATCH")
+            evidence_by_case[case["caseExecutionId"]] = evidence
         rows.append({"caseExecutionId": case["caseExecutionId"], "caseId": case["caseId"],
                      "trialIndex": case["trialIndex"], "clientRequestId": case["clientRequestId"],
                      "expected": case["expected"], **state})
@@ -645,6 +664,9 @@ def _report(directory, manifest, journal):
               "budget": manifest["budget"], "perTaskBudget": manifest["perTaskBudget"],
               "stopReasons": list(dict.fromkeys(r["data"]["reason"] for r in journal.records if r["event"] == "RUN_STOPPED")),
               "ignoredJournalTailBytes": journal.ignored_tail_bytes, "cases": rows}
+    if manifest["judgment"].get("metricSchema"):
+        import evaluation_metrics
+        result = evaluation_metrics.enrich_report(_core(), directory, manifest, result, evidence_by_case)
     atomic_json(directory / "report.json", result)
     lines = ["# Evaluation run " + manifest["evalRunId"], "", "Suite: " + manifest["suiteMode"],
              "", "Engineering association only; quality is NOT_EVALUATED (0 scored cases).",
@@ -661,6 +683,35 @@ def _report(directory, manifest, journal):
     lines += ["", "Stop reasons: " + ", ".join(result["stopReasons"] or ["none"]), "",
               "Task/Trace evidence is in artifacts/. applicationRevision alone does not attest server build identity.",
               "Expected conditions remain in manifest.json; actual configuration, usage and drift remain per case.", ""]
+    if result.get("metricSchemaVersion"):
+        lines[4] = "Descriptive baseline; manual semantic judgments and execution checks remain separate."
+        summary = result["metrics"]
+        lines += ["## Layered metrics", "", "| Metric | Value | Scored / denominator |", "| --- | --- | --- |"]
+        for label, key, numerator, denominator in (
+                ("Completed task rate (execution only)", "completedTaskRate", task_distribution.get("COMPLETED", 0), len(rows)),
+                ("Expected behavior pass rate", "expectedBehaviorPassRate", sum(r["metrics"]["execution"]["expectedBehavior"]["status"] == "PASS" for r in rows), len(rows)),
+                ("Behavior coverage", "expectedBehaviorCoverage", summary["N_behaviorScored"], len(rows)),
+                ("Quality pass rate", "qualityPassRate", sum(r["metrics"]["quality"]["overall"]["status"] == "PASS" for r in rows), summary["N_qualityScored"]),
+                ("Quality coverage", "qualityCoverage", summary["N_qualityScored"], summary["N_qualityApplicable"]),
+                ("Hit@K", "hitAtK", summary["N_retrievalScored"], summary["N_relevanceAnnotated"]),
+                ("MRR@K", "mrrAtK", summary["N_retrievalScored"], summary["N_relevanceAnnotated"])):
+            value = summary[key]
+            lines.append(f"| {label} | {canonical_json(value)} | {numerator} / {denominator} |")
+        lines += ["", "| Case / trial | Behavior | Hit@K | MRR@K | Quality |", "| --- | --- | --- | --- | --- |"]
+        for row in rows:
+            metric = row["metrics"]
+            retrieval = metric["retrieval"]
+            lines.append("| " + " | ".join(cell(x) for x in (row["caseId"] + " / " + str(row["trialIndex"]),
+                metric["execution"]["expectedBehavior"]["status"],
+                canonical_json(retrieval["hitAtK"]["value"]) + " / " + retrieval["hitAtK"]["status"],
+                canonical_json(retrieval["mrrAtK"]["value"]) + " / " + retrieval["mrrAtK"]["status"],
+                metric["quality"]["overall"]["status"])) + " |")
+        lines += ["", "Retrieval execution failures: " + str(summary["N_retrievalFailed"]),
+                  "Usage exact / known partial or estimated / missing: " + " / ".join(str(summary["usage"][k]) for k in ("N_exact", "N_knownPartialOrEstimated", "N_missing")),
+                  "Known observed tokens: " + canonical_json(summary["usage"]["knownObservedTotalTokens"]),
+                  "Judgment revision: " + str(result["judgmentRevision"]), "Report hash: " + result["reportHash"], "",
+                  "Missing values remain null. Failed and unobserved cases remain in the planned denominator.",
+                  "No stable improvement, causal attribution or significance conclusion is produced.", ""]
     atomic_bytes(directory / "report.md", "\n".join(lines).encode())
     return result
 
@@ -677,16 +728,73 @@ class SafeParser(argparse.ArgumentParser):
         raise EvaluationError("INVALID_ARGUMENTS")
 
 
+def episode(task_id, output, client):
+    positive_id(task_id)
+    status, envelope = client.request("GET", f"/tasks/{task_id}/episode")
+    if status != 200 or not isinstance(envelope, dict) or envelope.get("code") != "OK":
+        code = envelope.get("code") if isinstance(envelope, dict) else None
+        allowed = {"TASK_NOT_TERMINAL", "EPISODE_EXPORT_LIMIT_EXCEEDED", "COMMON_NOT_FOUND", "AUTH_TOKEN_INVALID"}
+        raise EvaluationError(code if code in allowed else "EPISODE_READ_FAILED")
+    value = envelope.get("data")
+    if (not isinstance(value, dict) or value.get("schemaVersion") != "agent-episode-v1"
+            or value.get("sourceTaskId") != task_id or not isinstance(value.get("source"), dict)
+            or value["source"].get("task", {}).get("taskId") != task_id
+            or value["source"].get("task", {}).get("status") not in TERMINALS
+            or value.get("sourceTraceHash") != "sha256:" + content_hash(value["source"])):
+        raise EvaluationError("EPISODE_SOURCE_IDENTITY_MISMATCH")
+    if len(canonical_json(value).encode()) > 4 * 1024 * 1024:
+        raise EvaluationError("EPISODE_EXPORT_LIMIT_EXCEEDED")
+    if not isinstance(value.get("completeness"), dict):
+        raise EvaluationError("EPISODE_COMPLETENESS_MISSING")
+    safe = sanitize(value, client.secrets)
+    if safe != value:
+        # Preserve upstream hash as provenance, explicitly hash the local redacted source separately.
+        safe["localSourceHash"] = "sha256:" + content_hash(safe["source"])
+        safe["localRedactionApplied"] = True
+    output = Path(output)
+    if output.exists() or output.is_symlink():
+        raise EvaluationError("OUTPUT_ALREADY_EXISTS")
+    atomic_json(output, safe)
+    return safe
+
+
 def main(argv=None):
     parser = SafeParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("run", "resume", "report"):
+    for command in ("run", "resume", "report", "judge"):
         child = commands.add_parser(command)
         child.add_argument("--run-dir", required=True, type=Path)
         if command == "run":
             child.add_argument("--suite", required=True, type=Path)
+        if command == "judge":
+            child.add_argument("--judgment", required=True, type=Path)
+    child = commands.add_parser("compare")
+    child.add_argument("--left", required=True, type=Path)
+    child.add_argument("--right", required=True, type=Path)
+    child.add_argument("--changed-path", action="append", default=[])
+    child.add_argument("--output", required=True, type=Path)
+    child = commands.add_parser("episode")
+    child.add_argument("--task-id", required=True)
+    child.add_argument("--output", required=True, type=Path)
     try:
         args = parser.parse_args(argv)
+        if args.command == "compare":
+            import evaluation_metrics
+            result = evaluation_metrics.compare_reports(_core(), read_json(args.left), read_json(args.right), args.changed_path)
+            if args.output.exists() or args.output.is_symlink():
+                raise EvaluationError("OUTPUT_ALREADY_EXISTS")
+            atomic_json(args.output, result)
+            print(canonical_json({k: result[k] for k in ("comparability", "missingConditions", "unexpectedDifferences", "conclusion")}))
+            return 0 if result["comparability"] == "COMPARABLE" else 2
+        if args.command == "episode":
+            result = episode(args.task_id, args.output, HttpClient.from_environment())
+            print(canonical_json({k: result[k] for k in ("sourceTaskId", "sourceTraceHash", "completeness")}))
+            return 0
+        if args.command == "judge":
+            import evaluation_metrics
+            result = evaluation_metrics.append_judgment(_core(), args.run_dir, read_json(args.judgment))
+            print(canonical_json({k: result[k] for k in ("revision", "recordHash", "caseExecutionId")}))
+            return 0
         if args.command == "report":
             result = report(args.run_dir)
         else:

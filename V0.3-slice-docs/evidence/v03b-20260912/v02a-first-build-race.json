@@ -1,0 +1,87 @@
+{
+  "status": "FAILED",
+  "stage": "matrix",
+  "finishedAt": "2026-09-12T11:27:36.793308+00:00",
+  "matrix": {
+    "A01": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:24.731732+00:00",
+      "finishedAt": "2026-09-12T11:27:27.896466+00:00"
+    },
+    "A02": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:27.999154+00:00",
+      "finishedAt": "2026-09-12T11:27:31.205214+00:00"
+    },
+    "A03": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:31.308374+00:00",
+      "finishedAt": "2026-09-12T11:27:34.831806+00:00"
+    },
+    "A04": {
+      "status": "FAILED",
+      "startedAt": "2026-09-12T11:27:34.959695+00:00",
+      "finishedAt": "2026-09-12T11:27:36.166381+00:00",
+      "error": "jvm-005 exited 1; see jvm-005.log"
+    },
+    "A05": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A06": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A07": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A08": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A09": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A10": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A11": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A12": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A13": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A14": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A15": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A16": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    },
+    "A17": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at the first unresolved failure"
+    }
+  },
+  "error": "jvm-005 exited 1; see jvm-005.log",
+  "automaticExecutionRetries": 0,
+  "recoveryExternalResends": null,
+  "boundary": "Controlled independent HTTP model and durable tool fixture; real JVM SIGKILL/exit/restart and PostgreSQL; no paid provider evidence",
+  "skippedExternal": [
+    "V47 paid provider/Qdrant evidence is separately reported"
+  ]
+}

@@ -1,0 +1,26 @@
+
+> agentflow-task-runtime@0.43.0 test
+> vitest run
+
+
+ RUN  v3.2.7 /Users/xavier/AgentFlow-Hub/frontend
+
+ ✓ src/lib/events.test.ts (5 tests) 4ms
+ ✓ src/lib/api.test.ts (5 tests) 7ms
+ ✓ src/lib/stream.test.ts (3 tests) 13ms
+ ✓ src/lib/agent-api.test.ts (40 tests) 16ms
+ ✓ src/lib/task-recovery.test.ts (3 tests) 35ms
+ ✓ src/lib/knowledge.test.ts (9 tests) 17ms
+ ✓ src/lib/agent-requests.test.ts (9 tests) 17ms
+stderr | src/lib/agent-advanced.test.ts > model-specific execution policy loading > disables the edit submit button through debounce and a pending policy read
+[Vue Router warn]: No match found for location with path "/agents/7/run"
+
+ ✓ src/lib/agent-advanced.test.ts (10 tests) 40ms
+ ✓ src/lib/submission.test.ts (3 tests) 4ms
+ ✓ src/stores/runtime.test.ts (13 tests) 576ms
+
+ Test Files  10 passed (10)
+      Tests  100 passed (100)
+   Start at  19:19:53
+   Duration  1.45s (transform 692ms, setup 0ms, collect 2.46s, tests 727ms, environment 3.80s, prepare 552ms)
+

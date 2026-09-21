@@ -1,0 +1,200 @@
+{
+  "schemaVersion": "v03b-acceptance-summary-v1",
+  "startingHead": "3aa5ac62a4b99d60613c3589c63b5ac3024bd861",
+  "branchState": "dirty working tree with compiled build contents recorded in real-build-attestation.json",
+  "migrationRange": "V1-V23 unchanged; no new migration",
+  "realRunId": "927a0319-595f-4c93-86b7-effbb7f66663",
+  "suiteSeparation": [
+    "CONTROLLED_CONTRACT",
+    "REAL_PROVIDER",
+    "HUMAN_REQUIRED_NOT_SUPPLIED"
+  ],
+  "matrix": {
+    "B01": {
+      "status": "PASSED",
+      "evidence": "12 fixed real business cases; separate controlled suite;8 material/source tests"
+    },
+    "B02": {
+      "status": "PASSED",
+      "evidence": "Controlled semantic counterexamples keep successful tools/legal citations distinct from quality FAIL"
+    },
+    "B03": {
+      "status": "PASSED",
+      "evidence": "Expected failure/admission/clarification boundaries; real P03 expected failure retained, real P02 behavior awaits human"
+    },
+    "B04": {
+      "status": "PASSED",
+      "evidence": "Controlled ranks1,K,K+1/empty/error;12 real retrieval observations scored"
+    },
+    "B05": {
+      "status": "PASSED",
+      "evidence": "Missing/unannotated/uncreated/unfinished and zero-denominator coverage tests; real quality0/11"
+    },
+    "B06": {
+      "status": "PASSED",
+      "evidence": "Controlled actual prompt-only COMPARABLE and same version effective default drift refusal"
+    },
+    "B07": {
+      "status": "PASSED",
+      "evidence": "Material/rubric/build/tool/model changes or missing proof refuse strict comparison"
+    },
+    "B08": {
+      "status": "PASSED",
+      "evidence": "Missing generation mapping refuses; source-equivalent rebuilt mapping compared in controlled test"
+    },
+    "B09": {
+      "status": "PASSED",
+      "evidence": "Deleted failure/unjudged rows and edited metric totals rejected by plan/evidence reconciliation"
+    },
+    "B10": {
+      "status": "PASSED",
+      "evidence": "Actual recovery regression plus controlled partial usage; downtime not execution latency"
+    },
+    "B11": {
+      "status": "PASSED",
+      "evidence": "8 actual PostgreSQL/JWT Episode tests: stable hash/owner/401/409/422/retention/consistent snapshot/redaction"
+    },
+    "B12": {
+      "status": "PASSED",
+      "evidence": "Append judgment/rubric revisions; old JSON report archives retained; no real human records fabricated"
+    },
+    "B13": {
+      "status": "PASSED",
+      "evidence": "Real subprocess report/compare/episode exits[0,2,0,0], task12/LLM23/RAG12/tool1 unchanged, stable Episode hash"
+    },
+    "B14": {
+      "status": "PASSED",
+      "evidence": "Descriptive-only conclusions and provider-internal-revision limitations; no improvement claim"
+    },
+    "B15": {
+      "status": "INCOMPLETE_HUMAN_REVIEW",
+      "evidence": "One REAL_PROVIDER run all12 terminal;11 completed1expected failed,10behavior failures retained; P02 behavior and11 quality judgments missing"
+    }
+  },
+  "validation": {
+    "javaDefault": {
+      "tests": 872,
+      "passed": 789,
+      "skipped": 83,
+      "failures": 0,
+      "errors": 0,
+      "skipBoundary": "Opt-in PG methods/containers; real expanded99 cases executed separately"
+    },
+    "realPostgres": {
+      "passed": 99,
+      "skipped": 0,
+      "sources": [
+        "pg-first-failed.json (nine unaffected classes91 pass)",
+        "pg-episode-final.json (8 pass after final redaction)"
+      ]
+    },
+    "frontend": {
+      "testsPassed": 100,
+      "build": "PASSED"
+    },
+    "v02a": {
+      "passed": 17,
+      "total": 17
+    },
+    "v02b": {
+      "passed": 10,
+      "total": 10
+    },
+    "v48": {
+      "browserPassed": 22,
+      "casePostgresChecks": 803,
+      "globalPostgresChecks": 3
+    },
+    "cliA": {
+      "passed": 19,
+      "total": 19
+    },
+    "materials": {
+      "passed": 8,
+      "total": 8
+    },
+    "safeEnvironment": {
+      "passed": 2,
+      "total": 2
+    },
+    "preflightUnit": {
+      "passed": 3,
+      "total": 3
+    },
+    "cliB": {
+      "passed": 17,
+      "total": 17
+    }
+  },
+  "realObserved": {
+    "planned": 12,
+    "terminal": 12,
+    "incomplete": 0,
+    "taskCompleted": 11,
+    "taskFailed": 1,
+    "expectedBehaviorPass": 1,
+    "expectedBehaviorFail": 10,
+    "expectedBehaviorNotEvaluated": 1,
+    "relevanceAnnotated": 12,
+    "retrievalScored": 12,
+    "hitAt5": 1,
+    "mrrAt5": 0.8194444444444444,
+    "qualityApplicable": 11,
+    "qualityScored": 0,
+    "qualityCoverage": 0,
+    "qualityPassRate": null,
+    "exactTokens": 39158,
+    "llmCalls": 23,
+    "toolCalls": 1,
+    "ragCalls": 12,
+    "automaticTaskReruns": 0,
+    "reportHash": "3081a6feed30a09ce5a3ea916866790c57d0b2c66f8149201abc7b8de3ec2e26"
+  },
+  "unfinished": [
+    "B15: 11 applicable four-dimension human answer judgments",
+    "P02: human confirmation of required CLARIFY behavior"
+  ],
+  "claims": {
+    "qualityImprovement": false,
+    "industryBenchmark": false,
+    "realTwoToolSuccessInThisRun": false,
+    "userConfirmedB": false
+  },
+  "failuresAndCorrections": [
+    {
+      "stage": "sandbox preflight/CLI-A",
+      "failure": "network/loopback/browser permissions denied; CLI19 setup errors",
+      "resolution": "separate permitted environment run passed; original failures retained"
+    },
+    {
+      "stage": "PG first Episode",
+      "failure": "8 tests:6 failures1 error1 pass; rag_retrieval_hit has no task_id",
+      "resolution": "join existing retrieval foreign key; final focused8pass"
+    },
+    {
+      "stage": "V0.2-A/B first runtime runs",
+      "failure": "parallel Maven recompilation removed shared classes during JVM restart",
+      "resolution": "freeze build; fresh complete runs17/17 and10/10"
+    },
+    {
+      "stage": "CLI controlled first B tests",
+      "failure": "12/13; rebuilt test fixture forgot updating Trace.task along with Task",
+      "resolution": "fix fixture convergence; no comparison rule relaxed"
+    },
+    {
+      "stage": "material authoring before paid run",
+      "failure": "unsupported1000/0 chunking, SQL parser skipped semicolon-bearing payment messages, script source triggered secret-syntax detector, P03 impossible success expectation",
+      "resolution": "source-verified800/120,9orders7logs, portable material bytes plus script hashes, predeclared expected business failure before real run;no relabeling after results"
+    },
+    {
+      "stage": "report presentation after real run",
+      "failure": "B Markdown retained A-only heading; quality COMPLETE label could omit full human dimensions",
+      "resolution": "offline reporting fix with earlier JSON report revisions retained; no task reruns"
+    },
+    {
+      "stage": "final compare evidence audit",
+      "failure": "build receipt format was checked without recomputing compiled artifact entry digest",
+      "resolution": "require actual nonempty593-entry receipt, unique paths, class presence/count and recomputed digest; controlled17pass;offline report/compare revisions retained"
+    }
+  ]
+}

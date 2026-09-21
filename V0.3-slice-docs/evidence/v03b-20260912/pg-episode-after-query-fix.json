@@ -1,0 +1,24 @@
+{
+  "status": "PASSED",
+  "stage": "complete",
+  "exitCode": 0,
+  "scope": "selected",
+  "expectedClassCount": 1,
+  "matrix": [
+    {
+      "class": "V03BEpisodePostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "tests": 8,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "boundary": "Real temporary PostgreSQL, isolated database and JVM execution lock per class; controlled fixtures, no real provider evidence",
+  "finishedAt": "2026-09-12T11:27:48.886128+00:00"
+}

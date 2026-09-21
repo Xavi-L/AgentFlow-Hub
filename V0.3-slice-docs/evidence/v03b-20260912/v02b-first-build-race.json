@@ -1,0 +1,66 @@
+{
+  "status": "FAILED",
+  "stage": "matrix",
+  "finishedAt": "2026-09-12T11:27:38.422923+00:00",
+  "matrix": {
+    "B01": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:22.725208+00:00",
+      "finishedAt": "2026-09-12T11:27:25.048731+00:00"
+    },
+    "B02": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:25.458426+00:00",
+      "finishedAt": "2026-09-12T11:27:27.408905+00:00"
+    },
+    "B03": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:27.812407+00:00",
+      "finishedAt": "2026-09-12T11:27:27.982340+00:00"
+    },
+    "B04": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:28.082769+00:00",
+      "finishedAt": "2026-09-12T11:27:30.985573+00:00"
+    },
+    "B05": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:31.205237+00:00",
+      "finishedAt": "2026-09-12T11:27:31.615105+00:00"
+    },
+    "B06": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:31.713814+00:00",
+      "finishedAt": "2026-09-12T11:27:32.379735+00:00"
+    },
+    "B07": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:27:32.606426+00:00",
+      "finishedAt": "2026-09-12T11:27:35.830739+00:00"
+    },
+    "B08": {
+      "status": "FAILED",
+      "startedAt": "2026-09-12T11:27:36.157085+00:00",
+      "finishedAt": "2026-09-12T11:27:37.853001+00:00",
+      "error": "jvm-002 exited 1; see jvm-002.log"
+    },
+    "B09": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at first unresolved failure"
+    },
+    "B10": {
+      "status": "NOT_RUN",
+      "reason": "Stopped at first unresolved failure"
+    }
+  },
+  "error": "jvm-002 exited 1; see jvm-002.log",
+  "automaticExecutionRetries": null,
+  "boundary": "Controlled independent HTTP model/embedding/vector/tool fixture, actual PostgreSQL transactions and B09 JVM SIGKILL/waitpid/restart; no real provider evidence",
+  "requiredCompanionTests": [
+    "TaskExternalCallDeadlineTest scheduler races and nested single permit ownership",
+    "TaskSettlementServiceTest bounded delays and classifier boundaries"
+  ],
+  "skippedExternal": [
+    "V47 paid provider/Qdrant regression is separately reported"
+  ]
+}

@@ -1,0 +1,7 @@
+test_ambiguous_configuration_fails_without_echoing_values (test_evaluation_ide_env.IdeEnvironmentTest.test_ambiguous_configuration_fails_without_echoing_values) ... ok
+test_only_required_credentials_are_mapped_without_importing_development_database (test_evaluation_ide_env.IdeEnvironmentTest.test_only_required_credentials_are_mapped_without_importing_development_database) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.001s
+
+OK

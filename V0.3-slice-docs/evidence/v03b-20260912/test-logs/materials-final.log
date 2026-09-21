@@ -1,0 +1,13 @@
+test_exact_material_byte_tamper_is_rejected (test_v03b_materials.FixedMaterialTests.test_exact_material_byte_tamper_is_rejected) ... ok
+test_init_sql_requires_dedicated_fresh_database_without_migration_edits (test_v03b_materials.FixedMaterialTests.test_init_sql_requires_dedicated_fresh_database_without_migration_edits) ... ok
+test_live_chunk_readback_hash_and_generation_are_bound (test_v03b_materials.FixedMaterialTests.test_live_chunk_readback_hash_and_generation_are_bound) ... ok
+test_portable_material_bytes_pass_secret_gate_before_paid_ingestion (test_v03b_materials.FixedMaterialTests.test_portable_material_bytes_pass_secret_gate_before_paid_ingestion) ... ok
+test_self_consistent_wrong_chunk_cannot_take_fixed_evidence_key (test_v03b_materials.FixedMaterialTests.test_self_consistent_wrong_chunk_cannot_take_fixed_evidence_key) ... ok
+test_sources_business_labels_and_controlled_suite_separated (test_v03b_materials.FixedMaterialTests.test_sources_business_labels_and_controlled_suite_separated) ... ok
+test_truncated_or_nonready_corpus_never_maps_as_complete (test_v03b_materials.FixedMaterialTests.test_truncated_or_nonready_corpus_never_maps_as_complete) ... ok
+test_twelve_distinct_business_cases_and_honest_label_provenance (test_v03b_materials.FixedMaterialTests.test_twelve_distinct_business_cases_and_honest_label_provenance) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.007s
+
+OK

@@ -1,7 +1,7 @@
 # V0.3 施工契约：配置版本、评测关联与最小回归基线
 
 > 文档日期：2026-09-12。审查基线：`main@dce66e3365f45f2492d1b10d7c03118ac1564514`。
-> 状态：**V0.3-A 已实现，A01–A13 受控工程验收通过；V0.3-B 未施工**。本轮起点为 V0.2-B 交付 `b875bde`；真实 V47 成功回归 BLOCKED，实际证据边界见第 10 节。
+> 状态：**V0.3-A 已交付；V0.3-B 工程实现及 B01–B14 验证完成；2026-09-21 收尾目标改为 `v0.3-baseline` 工程基线冻结，人工质量验收延期，B15 仍未完成**。人工 review 待办关闭，不再作为 V1.0 开工前置任务。A 的历史自动预检与用户确认见第 10 节；B 的独立执行证据及冻结边界见第 11 节。
 > 版本范围来源：[Project Spec §7.2](../spec-docs/agentflow-hub-project-spec.md)；边界继承 [Harness Design](../spec-docs/agentflow-hub-agent-harness-design.md)。
 > 顺序：先完成 [V0.2-A](../V0.2-slice-docs/01_TASK_RECOVERY_AND_INTERRUPTION_PACKAGE_INTERFACE.md) 的中断收尾，再分别施工 **V0.3-A 版本与评测关联**、**V0.3-B 最小质量回归基线**。相关中断场景依赖 V0.2-B 的验收，不把其缺口藏到评测里。
 
@@ -132,7 +132,7 @@ A 实现配置版本 API、普通任务的版本关联，以及**本地 Evaluati
 
 ### 4.1 入口与存储选择
 
-A 已交付入口 `python3 scripts/evaluation.py`，仅提供 `run/resume/report`；`compare/episode` 和正式指标属于 B 的后续施工，当前不可调用。完整运行说明见 [Evaluation CLI](../scripts/evaluation.md)。
+A 首版交付入口 `python3 scripts/evaluation.py run/resume/report`；本轮 B 已补 `judge/compare/episode` 和分层指标。A 的历史无评分报告仍按原 schema 读取，不回填 B 分数。完整运行说明见 [Evaluation CLI](../scripts/evaluation.md)。
 
 CLI 通过普通鉴权 HTTP task/config/Trace 接口工作，不导入执行器内部方法。连接地址和凭据从环境读取，凭据不进入命令行、运行文件、错误日志或报告。生产执行默认仍由任务入口的预算与 owner 规则控制。
 
@@ -343,7 +343,7 @@ B 冻结一个只读接口 `GET /api/v1/tasks/{taskId}/episode`，CLI `episode` 
 
 沿用 Harness 的 `schemaVersion=agent-episode-v1` 思路，增加明确的 `sourceTaskId/sourceTraceHash/exportedAt/completeness`。sourceTraceHash 对规范化的源数据投影计算，排除 exportedAt 等导出时间字段；同一稳定源事实重复导出应得到相同 hash。质量评分仍属于报告，不反向写入 task。
 
-导出与评测取证遵守既有脱敏、正文容量及 owner 限制；不能导出供应商凭据、隐藏思考、未脱敏请求或其他用户的文档。分页/截断不能伪装为完整 Trace。内容超出冻结的导出容量时，明确 `422 / EPISODE_EXPORT_LIMIT_EXCEEDED`，或按后续独立分页契约扩展；本片不默默截断后计算完整哈希/质量分数。
+导出与评测取证遵守既有脱敏、正文容量及 owner 限制；不能导出供应商凭据、隐藏思考、未脱敏请求或其他用户的文档。分页/截断不能伪装为完整 Trace。内容超出冻结的导出容量时，明确 `422 / EPISODE_EXPORT_LIMIT_EXCEEDED`，或按后续独立分页契约扩展；本片不默默截断后计算完整哈希/质量分数。B 冻结最终 JSON UTF-8 4 MiB、每类记录 10000 条；加载前另以 PostgreSQL 源行 JSON UTF-8 总量 4 MiB 作保守准入（含行元数据，脱敏后更小也不绕过源容量）。任何容量超限均返回上述 422。
 
 中断 task 的 Episode 必须保留“本地记录已收尾但执行/用量完整性未确认”的区别。Trace 已被 retention 删除时，只能展示真实缺失/可用的历史导出，不能从当前业务数据重新拼出假的旧证据。评测应在取证后保存带 hash 的脱敏证据包；这是导出副本，不是第二套 task 状态源。
 
@@ -380,7 +380,7 @@ A 交付配置版本表/关联迁移、API 与正常任务路径改造、哈希�
 | 里程碑 | 完成门槛 | 当前状态 |
 | --- | --- | --- |
 | V0.3-A | A01–A13；旧任务冻结、无样本漏记、无重复执行、历史兼容 | A01–A13 受控工程验收通过；V47 真实回归 BLOCKED |
-| V0.3-B | B01–B15；指标分层、材料可核对、比较门禁及真实基线证据 | 未实现 / 未验收 |
+| V0.3-B | B01–B15；指标分层、材料可核对、比较门禁及真实基线证据 | B01–B14 工程验证通过；12 例真实任务终态完整，B15 缺人工判定，未完成 |
 
 没有已知好结果不是修改标签或删除失败样本的理由。该版本验收证明评测系统如实工作，不以虚构“相较 v0.1 提升 X%”作为完成条件。
 
@@ -474,32 +474,141 @@ V0.3-B 未施工；compare/episode、正式评分与固定质量基线、Evaluat
 
 后续只读检查已确认：智谱和 DashScope 凭据存在于 IDE 的运行配置，此前未传入验收子进程；后端/V47 读取 OPENAI_API_KEY，IDE 使用 ZHIPU_API_KEY，当前开发地址和模型另有本地配置。此前“缺凭据”指该次验收进程未读到，并不表示用户没有配置。交付不包含 IDE 凭据文件，也保留既有认证示例和开发配置修改。
 
-## 11. 明确不做
+## 11. V0.3-B 施工与验收记录（2026-09-12）
+
+### 11.1 起点、规范与环境
+
+本轮 HEAD 与 fetch 后 origin/main 均为 `3aa5ac62a4b99d60613c3589c63b5ac3024bd861`。先同步 Harness、Engine、Data、Backend API、Frontend、Roadmap 和索引投影，再并行施工 CLI、Episode 与固定材料；不回改 V1–V23，无 Evaluation/Episode 新表。保留既有 `backend/http/user-auth.http` 与 `backend/src/main/resources/application-dev.yml` 修改。
+
+IDE 的 `AgentFlowApplication` 含独立 ZHIPU/DashScope 凭据，当前开发配置为本地 Gemma。新增 [安全环境启动器](../scripts/evaluation-with-ide-env.py) 仅从 IDE 读取所需两个凭据，在子进程内映射 ZHIPU_API_KEY→OPENAI_API_KEY，不导入开发数据库/JWT 密钥；独立验收 profile 为 `https://open.bigmodel.cn/api/paas/v4` / `glm-5.2`、DashScope `text-embedding-v4` / 1024 维。出现不同已有 OPENAI key/地址/模型则拒绝冲突，源码、报告和数据库均不保存凭据。
+
+首轮无付费预检受到沙箱网络、端口和浏览器权限限制，记录 BLOCKED；具备所需权限后独立新预检为 PREFLIGHT_READY，GET /models 列出指定模型且 Qdrant 可达。READY 仅表示执行环境就绪，不是业务基线通过。
+
+### 11.2 实现与验收状态
+
+[验收汇总](evidence/v03b-20260912/acceptance.json) 保存 B01–B15 矩阵与命令结果；[证据索引](evidence/v03b-20260912/README.md) 链接真实运行包和失败记录。B 工程实现完成，B15 尚缺人工判定，**不宣布 V0.3-B 全验收通过或质量提升**。A 的用户手动验证确认仅针对 A，B 没有用户确认质量的证据。
+
+- 固定材料见 [eval/](../eval/README.md)：12 例、9 个订单、7 条日志、4 份知识文本，版本化 requiredFacts/forbiddenClaims、relevance 标注、rules/rubric 与原始文件 bytes/hash。标注来源为 Codex 对固定材料/当前代码的审查，明确不是用户确认参考答案或人工回答评分。受控故障定义另放 CONTROLLED_CONTRACT。
+- 实际材料通过专用库初始化、普通 owner HTTP 入库/分块/向量化，核对源正文与实际 chunk 后才形成 document/generation/chunk→evidenceKey；固定800/120、DashScope text-embedding-v4/1024、Qdrant Cosine。逐例首次提交前及末尾共13次 guard 核对业务、工具、索引、映射和实际 classpath 内容；12例计划先登记，原 key/终态不重跑。
+- [CLI](../scripts/evaluation.md) 对实际 Trace 分别计算执行、工具集合/顺序、引用白名单、答案存在性、Hit@K/MRR@K 和四维人工质量；识别实际 SUCCESS 状态及 REJECTED 工具边界。缺失、未执行、缺正文、恢复用量分别记录，所有计划/失败与 coverage 保留。judge 追加 reviewer/time/rubric/reason/revision/hash，报告按内容 hash 归档，不静默覆盖旧判断。
+- compare 仅比较明确指定两份报告及具体 changedPaths。重新核对 manifest/计划/材料字节/映射/guard、实际快照/effective hash/模型/构建条目、逐例评分和人工 revision。构建清单需含主类、唯一相对路径、计数和由实际条目重新计算的 digest；本轮593条。条件不足仍返回双方原始报告及 NOT_COMPARABLE，无胜负或归因性提升。
+- [Episode](../backend/src/main/java/com/agentflow/agent/trace/TaskEpisodeQueryService.java) 使用 owner-scoped 标量终态检查、容量预检、REQUIRES_NEW/REPEATABLE_READ 只读聚合原 Task/Trace；sourceTraceHash 基于脱敏规范化源，不含导出时间。401/404/409/422、重复稳定 hash、retention 缺口、恢复已知用量/未知完整性均有真实 PG 测试。历史缺失不补造，容量不截断，不查今天 Agent、不写执行事实；无新表/migration。
+
+### 11.3 B01–B15 对应与实际真实结果
+
+| 项目 | 证据与状态 |
+| --- | --- |
+| B01 | 8项材料测试通过；固定12业务例与独立受控 suite、版本/hash/来源说明齐备 |
+| B02–B05 | CLI反例覆盖执行通过但语义失败、预期失败/拒绝/澄清、rank1/K/K+1/空集/检索错误、未标注/缺判定/未创建/未完成/零分母 |
+| B06–B09 | 受控 prompt-only 可比；同版本默认漂移、材料/模型/工具/构建差异、缺映射、跨重建等价、丢失败样本/改分数均受门禁约束 |
+| B10 | 真实V0.2恢复回归与Episode/CLI部分usage测试；已知用量不归零，恢复停机间隔不记执行延迟，不把EXACT已知子集当精确总成本 |
+| B11 | Episode真实PG/JWT HTTP 8项通过，含一致读取期间并发提交、越权/非终态/容量/retention/脱敏 |
+| B12 | 追加人工 revision/换rubric/混合未更新判定测试；旧报告仍在 reports/，实际用户判断未补造 |
+| B13 | 真实CLI report/compare/episode/重复episode 退出码0/2/0/0；任务12、LLM23、RAG12、工具1前后不变；Episode hash稳定 |
+| B14 | 首轮仅描述观测，provider内部修订不可观测明确为限制；无提升/因果/显著性/泛化声明 |
+| B15 | **真实执行12/12终态；人工验收未完成**：11份适用答案四维未评、P02澄清行为未人工确认。保留10个实际行为失败，不能宣布完整通过 |
+
+唯一真实 run 为 `927a0319-595f-4c93-86b7-effbb7f66663`，实际 provider=`openai-compatible`，requested/resolved model均为`glm-5.2`。完整 [report.json](evidence/v03b-20260912/real-provider-run/report.json) / [report.md](evidence/v03b-20260912/real-provider-run/report.md)、manifest、journal、全部12份脱敏Task/Trace及材料映射均已复制入仓库，脱离原临时库仍可只读审阅。
+
+| 指标 | 本轮观测 |
+| --- | --- |
+| N_planned / N_terminal / N_incomplete | 12 / 12 / 0 |
+| 实际任务 | COMPLETED 11、FAILED 1；不能称为11例质量通过 |
+| 预期行为 | PASS 1、FAIL 10、NOT_EVALUATED 1；pass/planned=1/12，判定coverage=11/12 |
+| 检索 | relevanceAnnotated=12、scored=12、failed=0；Hit@5=1、MRR@5=0.8194444444 |
+| 人工回答质量 | applicable=11、scored=0、qualityCoverage=0/11、qualityPassRate=null |
+| 用量 | 12例EXACT，总39158 tokens；LLM23次、工具1次、RAG12次；无重跑 |
+| 严格compare | NOT_COMPARABLE，仅缺人工行为/质量覆盖；实际材料、构建、Trace及guard校验无其他缺口 |
+
+P03 在真实调用前按当前代码固定为订单不存在→单次 order_query 失败、task FAILED/SYSTEM_ERROR/COMMON_NOT_FOUND，故行为PASS、答案质量N/A。P02未给订单号，真实无工具并要求补充，但语义澄清判断仍须人工。P01、P04–P12的实际Trace没有工具调用，答案把输入的`eval_*`当作尚未给出订单号，导致10项工具集合/顺序失败；保留该结果，不根据结果改标签或换提示词重跑。输入标识的可理解性可能影响行为，属于后续新版本材料要调查的问题，不事后改变本轮分母或预期。
+
+四份语料配合K=5使Hit指标区分能力有限，Hit=1不能证明事实正确或回答质量。独立FINAL_GENERATION与真实检索存在，但本轮没有“两工具均成功”的真实样本，不能据此宣称该主路径成功。任务执行路径未修改，本轮未另跑V47单例成功浏览器流程；V48与V0.2浏览器/进程回归另行完成。
+
+历史人工审阅材料为 [HUMAN_REVIEW.md](evidence/v03b-20260912/real-provider-run/HUMAN_REVIEW.md) 和11份 [空白模板](evidence/v03b-20260912/real-provider-run/review-templates/P01.json)。2026-09-21 已关闭本轮逐例 review 待办，不再要求用户填写；模板原样保留 NOT_EVALUATED 与空判定人/时间/理由，没有提交 HUMAN judgment。B15 保持未完成；[AI 预审归档](evidence/v03b-20260912/AI_PRE_REVIEW_ARCHIVE.md) 不计入人工覆盖率。
+
+### 11.4 命令与结果
+
+以下命令在仓库根目录执行。真实服务凭据只由IDE启动器在内存中读取；无凭据值出现在命令、报告或数据库。
+
+```sh
+python3 scripts/evaluation-with-ide-env.py --target v47 --preflight-only
+python3 scripts/evaluation-with-ide-env.py --target v03b --preflight-only
+python3 scripts/evaluation-with-ide-env.py --target v03b
+bash scripts/v03a-postgres-acceptance.sh
+bash scripts/v03a-postgres-acceptance.sh --class V03BEpisodePostgresIntegrationTest
+JAVA_HOME=$(/usr/libexec/java_home -v 21) mvn -q -f backend/pom.xml \
+  -DargLine=-javaagent:/Users/xavier/.m2/repository/org/mockito/mockito-core/5.17.0/mockito-core-5.17.0.jar test
+python3 -m unittest discover -s scripts -p test_evaluation.py -v
+python3 -m unittest discover -s scripts -p test_evaluation_b.py -v
+python3 -m unittest discover -s scripts -p test_v03b_materials.py -v
+python3 -m unittest discover -s scripts -p test_evaluation_ide_env.py -v
+python3 -m unittest discover -s scripts -p test_v47_preflight.py -v
+npm --prefix frontend test
+npm --prefix frontend run build
+bash scripts/v48-failure-recovery-acceptance.sh
+bash scripts/v02a-restart-acceptance.sh --compiled-classpath /private/tmp/agentflow-v03b-pg-03/classpath.txt --run-dir /private/tmp/agentflow-v03b-v02a-02
+bash scripts/v02b-interruption-acceptance.sh --compiled-classpath /private/tmp/agentflow-v03b-pg-03/classpath.txt --run-dir /private/tmp/agentflow-v03b-v02b-02
+python3 scripts/evaluation.py report --run-dir V0.3-slice-docs/evidence/v03b-20260912/real-provider-run
+```
+
+上述真实PG每轮使用新的V03A_PG_RUN_DIR；进程回归的compiled-classpath来自已完成的当前test-compile，不与重编译并发。临时路径仅记录实际命令，便携结果已在evidence复制；重跑时使用新目录并重新生成自己的classpath。真实运行内执行的CLI只读命令、返回码和调用计数见 [database-call-counts.json](evidence/v03b-20260912/real-provider-run/database-call-counts.json)。
+
+| 验证 | 最终结果 |
+| --- | --- |
+| 默认Java | 872条：789通过、83真实PG opt-in方法/容器跳过、0failure/0error |
+| 真实PostgreSQL18 | 99/99通过、0skip：旧9类91例＋Episode8例；参数化展开与默认跳过计数口径不同 |
+| CLI A/B | A19/19、B17/17通过；B包括材料重建、真实评分重算、报告修订和构建清单反例 |
+| 固定材料/安全环境/预检规则 | 8/8、2/2、3/3通过；py_compile与shell语法通过 |
+| 前端 | 100/100与vue-tsc/Vite build通过 |
+| V0.2-A/B | 17/17与10/10，真实JVM中断/重启/专用PG与浏览器 |
+| V48 | 22/22浏览器；803逐例＋3全局PG检查，0重试 |
+| REAL_PROVIDER | 12/12终态，无重跑；行为失败与人工未评如上，B15不通过 |
+
+### 11.5 失败、修复与未完成
+
+所有失败保留于 [acceptance.json](evidence/v03b-20260912/acceptance.json) 和证据索引，没有用后一次通过覆盖前一次结果。
+
+1. 沙箱首次预检网络/端口/浏览器失败；CLI A19项均在socket绑定setup阶段报PermissionError。具备权限后的独立运行通过，这不是业务模型失败。
+2. 首次Episode PG8项中6failure、1error、1pass：容量SQL把rag_retrieval_hit误认为含task_id；按既有retrieval外键关联修复。第二轮8/8，最终凭据前缀/嵌入JSON脱敏补丁后的第三轮8/8。
+3. 首次V0.2-A到A04、V0.2-B到B08时，另一Maven重编译移除了共享target/classes，重启JVM出现NoClassDefFoundError。后续冻结构建、各用新临时环境完整通过17/17与10/10；原未执行项仍保留。
+4. 初次CLI B重建反例12/13通过，失败为测试夹具改Task未同步Trace.task，修复夹具一致性，没有放松比较规则。材料编写阶段的1000/0分块、分号导致漏解析日志、运行脚本文本触发秘密语法检测、订单不存在预期等均在付费任务前经代码核对修正。
+5. 真实执行后修复报告的A标题残留与质量COMPLETE标签，以及比较器对构建条目的计数/digest校验；仅离线重出报告/compare，原report revision保留，Task/Trace不变、无新模型/工具调用。最终报告绑定新的metricImplementationHash，旧报告不冒充新评分实现。
+6. 未完成：P02人工澄清判定＋11份适用回答四维人工判定；没有B的用户确认结果。未另跑V47单例成功主路径，不把本轮10个工具行为失败写成成功。默认PG skip已由独立99例实测补齐，不能把默认跳过标成执行通过。
+
+### 11.6 工程基线冻结（2026-09-21）
+
+用户明确将收尾目标改为“冻结当前工程基线”，不包含“完成人工答案质量验收”。人工质量验收延期，当前逐例 review 待办关闭；不再要求填写模板，也不代填 reviewerId、judgedAt 或提交 HUMAN judgment。9月19日 AI 预审的1个建议 PASS、10个建议 FAIL 及 P02 CLARIFY 建议只归档为未经人工逐项复核的意见，不计入人工覆盖率或正式分数。
+
+本次采用 `v0.3-baseline` annotated tag 固定工程提交，保留原 B15 门槛及 `INCOMPLETE_HUMAN_REVIEW` 状态；不发布“全部通过”的正式 `v0.3`，不移动已有 tag。已确定的10个行为 FAIL、P02行为 NOT_EVALUATED、质量0/11与qualityPassRate=null、严格compare NOT_COMPARABLE均不变。冻结前 HEAD 为 `b02e8c7241a211a7fb8f21f952b0eba972024fb3`，是 A 起点 `3aa5ac6` 加后续架构文档提交；保留该历史，不倒退 HEAD，也不把历史真实运行的构建身份改写为新冻结提交。
+
+未满足的验收项没有改为 PASS，但不阻塞本次工程基线冻结。V1.0 从 `v0.3-baseline` 对应提交开始，人工 review 不再作为开工前置任务。本次只归档、核对和提交，不重跑真实模型评测、不继续调优、不新增评分系统；正式判定文件、原始任务证据和 V1–V23 migration 原样保留。详见[基线发布说明](../release-docs/V0.3_BASELINE_RELEASE_NOTES.md)。
+
+## 12. 明确不做
 
 不新建第二个 Agent runtime，不自动续跑或重试 task，不实现 Evaluation UI/数据库实验平台、Episode 持久化缓存、自动 A/B 编排、自动 prompt/model 搜索、LLM judge、模型训练、rerank/Hybrid Search、工具写操作或供应商账单对账。不承诺零方差输出或仅凭合法引用提高答案质量。
 
 ## 面试问题与回答
 
-**问题 1：已有 execution snapshot，为什么还需要配置版本？**
+**问题1：为什么配置版本与执行snapshot必须分别保存？**
 
-回答：配置版本提供可发布、可选择且内容去重的原始配置身份，快照记录一次 task 实际解析的默认值、规则和依赖 generation。A 已将两者通过 Task/Trace.configuration 关联；历史 v1/v2 缺失身份仍缺失，不用今天的草稿补造过去。
+回答：版本冻结用户选择，snapshot冻结该次实际默认、模型/工具/检索依赖。相同版本可以有不同effectiveConfigHash。A已通过真实PG验证一致捕获和幂等；B比较读取实际快照与构建/材料证据，历史缺失不从当前Agent补写。
 
-**问题 2：为什么同版本可能有不同 effectiveConfigHash？绑定重排是否总应忽略？**
+**问题2：CLI崩溃恢复为什么不会重跑失败任务或丢分母？**
 
-回答：null 继承的部署默认和解析依赖可以改变，实际 hash 要识别这种差异；原始 configHash 则保持不变。无序绑定容器按 ID 规范化，但 priority/enabled 属于配置内容，真正改变执行顺序必须改变身份。Java/CLI golden vectors 证明规范化一致，不证明模型输出确定；旧 inputSchemaHash 从实际 hash 投影排除，完整 schema 仍参与计算，原工具 hard validation 保留。
+回答：完整计划/key和提交意图先fsync，未知提交最多复用原请求核对3次；已关联task只读，终态或明确准入拒绝不重跑。B沿用A的journal/锁机制，报告从manifest全部case出发，PLANNED、未知与失败保留；真实12例全部终态，无换key重跑。
 
-**问题 3：配置和绑定跨多次读取，如何保证发布不拼接不同版本？**
+**问题3：材料hash和evidenceKey能证明什么，标注是谁判断的？**
 
-回答：发布/任务捕获在 REPEATABLE_READ 事务中读取，并遵守同一 Agent 行锁；数据库内容唯一约束处理重复发布，序列化冲突在失败事务外有限重试。真实 PostgreSQL 并发测试证明一致已提交视图。事务中不调用 LLM/Qdrant/工具；用户分多次编辑本身仍不是一个交互大事务，评测前应先发布并检查版本。
+回答：它们核对固定源正文、初始化数据/策略及实际document/generation/chunk映射；跨重建仅在内容和配置等价时忽略物理ID。样本预期来自Codex对固定演示材料和代码的审查，明确不是用户确认或人工答案评分。真实运行有13次材料guard，缺映射或漂移拒绝严格比较。
 
-**问题 4：显式版本如何兼容旧幂等请求？**
+**问题4：COMPLETED、合法引用和Hit@5=1为何不能等于回答质量通过？**
 
-回答：省略/null 继续使用旧 Agent ID 与原始 userInput 指纹，显式版本使用包含版本 ID 的新指纹域；相同 key 改形态、版本或输入空白返回 409。V0.2 进程准入门禁仍先执行，门禁允许后确认旧请求先回读原 task，当前草稿/默认/禁用变化不触发第二次执行；历史指纹和 snapshot 不重写。
+回答：本轮11个COMPLETED中，10例未执行预期工具而请求补订单号；工具集合/顺序FAIL，引用白名单仍PASS。Hit/MRR只衡量实际检索，四份资料/K5区分力有限。人工四维质量仍0/11，qualityPassRate=null；P03按预期失败反而行为PASS/质量N/A，P02语义澄清仍NOT_EVALUATED。9月21日用户决定延期人工验收并关闭review待办，AI预审不计分；因此冻结的是v0.3-baseline工程基线，B15不标PASS，人工review也不再阻塞V1.0开工。
 
-**问题 5：CLI 在 POST 后崩溃，怎样恢复且不漏失败样本？**
+**问题5：compare怎样防止通过删失败、换rubric或只改报告分数得到提升？**
 
-回答：完整计划和每例 key 先持久化，再 fsync 提交意图。恢复对未知提交复用原请求/key，网络前持久计数，跨 resume 最多核对 3 次；核对时的 401/404/409 不证明首次未创建。已关联 task 只读原 Task/Trace，失败终态和明确拒绝不重跑，原计划未发送样本可首次提交；全部样本留在报告分母。独立 CLI 子进程 SIGKILL/文件测试属于受控工程证据。
+回答：它只读指定两报告，对账全部计划、重算逐例指标/汇总与实际hash、校验材料/构建条目和具体changedPaths。人工judge追加revision/前序hash、rubric定义和理由，旧报告按hash归档；换rubric后旧判断未更新部分变未评。缺覆盖或未声明差异输出NOT_COMPARABLE，本轮仅因人工覆盖缺失不可比，不输出质量提升结论。
 
-**问题 6：这些验收能证明配置提高回答质量了吗？**
+**问题6：Episode为什么只允许终态，如何处理超限、retention和恢复任务？**
 
-回答：不能。A 报告 N_scored=0、qualityEvaluation=NOT_EVALUATED，证明关联和失败记账。真实 PG、受控 HTTP/浏览器与 JVM 中断证据分别记录，V47 自动预检的 BLOCKED 历史与用户随后确认手动验证通过分别记录，不补造自动执行证据；严格服务端构建依据缺失也明确报告。固定材料、评分、compare 和 Episode 属于未施工的 V0.3-B，不能从本轮工程结果推导质量提升。
+回答：终态配合一致只读REPEATABLE_READ可导出稳定源投影；先owner/状态与容量检查，再聚合原Task/Trace。hash不含exportedAt，401/404/409/422和8项真实PG测试覆盖稳定性、并发、脱敏和缺失。任一集合超过10000条、源或输出超过4MiB拒绝；retention缺口标PARTIAL，恢复已知usage原样保留且停机时间不当执行延迟。真实CLI前后任务/LLM/RAG/工具计数不变，无执行副作用。

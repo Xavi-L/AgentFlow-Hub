@@ -1,0 +1,20 @@
+{
+  "version": "payment-rules-v1",
+  "metricVersion": "agent-eval-metrics-v1",
+  "completedTaskRate": "COMPLETED / N_planned; not quality",
+  "expectedBehaviorPassRate": "PASS / N_planned with judgment coverage",
+  "toolSetDefault": "EXACT",
+  "toolOrder": "Only explicitly declared order, actual persisted calls",
+  "retrieval": {
+    "k": 5,
+    "validHitsOnly": true,
+    "emptySuccess": 0,
+    "executionFailure": 0,
+    "missingEvidence": "NOT_EVALUATED",
+    "unannotated": "NOT_EVALUATED"
+  },
+  "qualityPassRate": "PASS / (PASS+FAIL), null for zero denominator",
+  "qualityCoverage": "(PASS+FAIL) / N_qualityApplicable",
+  "missingHumanJudgment": "NOT_EVALUATED",
+  "baselineConclusion": "No improvement claim; tiny fixed engineering baseline, not benchmark."
+}

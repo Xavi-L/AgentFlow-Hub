@@ -1,0 +1,11 @@
+{
+  "status": "PASSED",
+  "exitCode": 0,
+  "stage": "complete",
+  "scope": "full-matrix",
+  "selectedCase": null,
+  "automaticExecutionRetries": 0,
+  "playwrightRetries": 0,
+  "boundary": "controlled LLM, embedding, vector and selected handler faults; real browser/JWT/PostgreSQL/execution",
+  "finishedAt": "2026-09-12T11:31:56.441409+00:00"
+}

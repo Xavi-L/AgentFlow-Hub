@@ -1,0 +1,50 @@
+{
+  "version": "payment-corpus-v1",
+  "chunking": {
+    "strategy": "structured-token-v1",
+    "chunkSize": 800,
+    "chunkOverlap": 120
+  },
+  "embedding": {
+    "profileCode": "dashscope-te-v4-1024-cosine",
+    "provider": "dashscope",
+    "model": "text-embedding-v4",
+    "dimensions": 1024
+  },
+  "index": {
+    "distance": "Cosine",
+    "vectorSize": 1024,
+    "replicationFactor": 1,
+    "collectionIsolation": "fresh-per-run"
+  },
+  "documents": [
+    {
+      "path": "corpus/evidence.txt",
+      "evidenceKey": "payment-diagnosis-v1:evidence",
+      "bytes": 457,
+      "sha256": "fdc3ea04df15ef7440a2af434e1460436a1f4076e85f61e69342a1697f0b33f2",
+      "expectedChunks": 1
+    },
+    {
+      "path": "corpus/missing.txt",
+      "evidenceKey": "payment-diagnosis-v1:missing",
+      "bytes": 360,
+      "sha256": "71791cd1485232dafd2ea3fb72f2b3415b1cc7e96644c59a3758707454d798b5",
+      "expectedChunks": 1
+    },
+    {
+      "path": "corpus/remedies.txt",
+      "evidenceKey": "payment-diagnosis-v1:remedies",
+      "bytes": 422,
+      "sha256": "17d894b18ad8c140a155c47aa3aec02c42f2b984af1c0fd6e17aed7efca6314c",
+      "expectedChunks": 1
+    },
+    {
+      "path": "corpus/timeout.txt",
+      "evidenceKey": "payment-diagnosis-v1:timeout",
+      "bytes": 372,
+      "sha256": "1f64632dcae9d65bdaa70b0e0de1f8388ae5393a21048267bed33f63e916f51c",
+      "expectedChunks": 1
+    }
+  ]
+}

@@ -833,3 +833,15 @@ A01–A13 全验收须覆盖真实 disposable PostgreSQL、一致并发捕获、
 2026-09-12 本轮验收收尾：V0.3-A 已实现；真实 PostgreSQL 最终九类 91/91、前端 100 tests/build、V0.2-A 17/17、V0.2-B 10/10、V48 22/22 与 806 项存储检查通过，CLI 19/19 通过。默认 Java 789 pass / 75 PG opt-in skip；真实 PG 另行全部执行；默认跳过按方法/容器计数，参数化展开后的 91 case 不能与 75 机械相减。多次运行失败与补采分开保存，详见 V0.3 切片第 10 节及其 evidence。V47 缺凭据/环境 BLOCKED，V0.3-B 保持未施工。
 
 2026-09-12 交付补充：用户已确认 V0.3-A 手动验证通过并授权提交推送；这是用户确认结果，和此前 V47 自动预检 BLOCKED 的历史记录分开保存。IDE 中已有智谱/DashScope 凭据，此前未传入验收进程；具体说明见 V0.3 切片 §10.5。V0.3-B 仍未施工。
+
+## V0.3-B 施工投影：基线与只读取证
+
+本轮仅从 V0.3-A `3aa5ac6` 施工 B，先同步 Harness/Engine/Data/API/Frontend 投影。B01–B15 分项验证：固定 12 例 REAL_PROVIDER、独立受控反例、分层指标/人工修订/比较门禁、终态 Episode、真实 PostgreSQL、CLI、前端 test/build 与相关 A/V0.2/V48 回归。先预检服务、独立凭据和 disposable 材料环境；缺环境或人工判定明确未完成，不补造 B15 通过。历史 A 的用户确认与自动运行证据分别保留。无新 UI/数据库平台/自动调参/judge/重跑；V1–V23 不改。
+
+2026-09-12 B验收收尾：本节能力已实现；B01–B14工程验证通过（真实PG99、CLI A19/B17、前端100/build、V0.2-A17/B10、V48浏览器22与PG806项）。12例REAL_PROVIDER全部终态，实际行为1通过/10失败/1未评、适用人工质量0/11；B15未完成，无B的用户质量确认或提升结论。细节、失败及便携报告见[V0.3切片第11节](../V0.3-slice-docs/01_CONFIG_VERSION_AND_EVALUATION_PACKAGE_INTERFACE.md)。
+
+### 2026-09-21 工程基线冻结与 V1.0 起点
+
+按用户明确决定，当前逐例人工 review 待办关闭，人工质量验收延期；本次交付改为 `v0.3-baseline`，不宣称正式 `v0.3` 全验收通过。B15 仍为 `INCOMPLETE_HUMAN_REVIEW`，已确定的 10 个行为 FAIL、P02 行为未评、质量覆盖 0/11 和严格比较 `NOT_COMPARABLE` 均保留。AI 预审只作未经人工逐项复核的归档，不提交 HUMAN judgment。
+
+后续 V1.0 从 `v0.3-baseline` 对应提交开始，人工 review 不再是开工前置任务；此决定不自动授权新切片，也不改变正式质量比较门槛。冻结过程不重跑模型评测、不调优、不新增评分系统、不移动已有 tag。发布范围、历史工程验证与剩余问题见[基线发布说明](../release-docs/V0.3_BASELINE_RELEASE_NOTES.md)。

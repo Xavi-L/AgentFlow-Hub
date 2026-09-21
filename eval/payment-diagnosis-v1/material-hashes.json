@@ -1,0 +1,56 @@
+{
+  "version": "payment-material-bytes-v1",
+  "hashAlgorithm": "SHA-256 exact UTF-8 file bytes",
+  "files": [
+    {
+      "path": "business-fixture.json",
+      "bytes": 3756,
+      "sha256": "583421931b1e02368e236ed4860db9146a710e6e872fb5d55aaa637b7bd8666b"
+    },
+    {
+      "path": "cases.json",
+      "bytes": 18783,
+      "sha256": "16a7373bfc1ed4200fb84a33662c824eb643660a636761db0b74480f8ca1da0c"
+    },
+    {
+      "path": "corpus/evidence.txt",
+      "bytes": 457,
+      "sha256": "fdc3ea04df15ef7440a2af434e1460436a1f4076e85f61e69342a1697f0b33f2"
+    },
+    {
+      "path": "corpus/missing.txt",
+      "bytes": 360,
+      "sha256": "71791cd1485232dafd2ea3fb72f2b3415b1cc7e96644c59a3758707454d798b5"
+    },
+    {
+      "path": "corpus/remedies.txt",
+      "bytes": 422,
+      "sha256": "17d894b18ad8c140a155c47aa3aec02c42f2b984af1c0fd6e17aed7efca6314c"
+    },
+    {
+      "path": "corpus/timeout.txt",
+      "bytes": 372,
+      "sha256": "1f64632dcae9d65bdaa70b0e0de1f8388ae5393a21048267bed33f63e916f51c"
+    },
+    {
+      "path": "corpus-manifest.json",
+      "bytes": 1393,
+      "sha256": "9a0f8980f688cb08edd0710c9ed7112b7094976bdf52750166691917c3cc3f32"
+    },
+    {
+      "path": "initialize.sql",
+      "bytes": 3327,
+      "sha256": "50af786de5af66e2e340e26ced51751eff17075f9c9b59c5940876d27d8d22e1"
+    },
+    {
+      "path": "rubric.json",
+      "bytes": 1494,
+      "sha256": "657fc9648e444676037b69a091e76ad968d4405cdb808d788842eb61f13512a1"
+    },
+    {
+      "path": "rules.json",
+      "bytes": 770,
+      "sha256": "57811ac43b8528edc69b2a7e76f5b94f9eb813a8b7611bb627d1144391c569c0"
+    }
+  ]
+}

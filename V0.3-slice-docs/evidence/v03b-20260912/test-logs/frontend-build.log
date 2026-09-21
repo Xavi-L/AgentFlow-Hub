@@ -1,0 +1,13 @@
+
+> agentflow-task-runtime@0.43.0 build
+> vue-tsc --noEmit && vite build
+
+vite v7.3.6 building client environment for production...
+transforming...
+✓ 1740 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.50 kB │ gzip:   0.35 kB
+dist/assets/index-DYCEknTa.css   41.74 kB │ gzip:   8.14 kB
+dist/assets/index-ByyM_2HC.js   339.79 kB │ gzip: 123.96 kB
+✓ built in 1.82s

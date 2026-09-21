@@ -29,6 +29,8 @@ public enum ErrorCode {
             409
     ),
     TASK_EXECUTION_NOT_READY("TASK_EXECUTION_NOT_READY", "Task execution is not ready", 503),
+    TASK_NOT_TERMINAL("TASK_NOT_TERMINAL", "Episode export requires a terminal task", 409),
+    EPISODE_EXPORT_LIMIT_EXCEEDED("EPISODE_EXPORT_LIMIT_EXCEEDED", "Episode exceeds the export capacity", 422),
     TASK_DISPATCH_REJECTED("TASK_DISPATCH_REJECTED", "Task dispatch was rejected", 503),
     TASK_EVENT_SEQUENCE_GAP("TASK_EVENT_SEQUENCE_GAP", "Persisted task event sequence has a gap", 409),
     TASK_SSE_CAPACITY_EXCEEDED("TASK_SSE_CAPACITY_EXCEEDED", "Task event connection limit reached", 503),

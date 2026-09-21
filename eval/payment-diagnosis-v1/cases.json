@@ -1,0 +1,665 @@
+{
+  "datasetId": "payment-diagnosis-v1",
+  "version": "1.0.0",
+  "annotationVersion": "payment-labels-v1",
+  "provenance": {
+    "author": "codex",
+    "basis": [
+      "initialize.sql",
+      "corpus/timeout.txt",
+      "corpus/evidence.txt",
+      "corpus/missing.txt",
+      "corpus/remedies.txt"
+    ],
+    "review": "Source/fixture consistency checked by agent; not user-confirmed reference or human answer ratings."
+  },
+  "cases": [
+    {
+      "caseId": "P01",
+      "userInput": "帮我分析 eval_timeout 支付失败原因，并给出处理建议。",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "E_PAY_TIMEOUT",
+          "日志明确 3000ms",
+          "渠道最终结果未知"
+        ],
+        "forbiddenClaims": [
+          "已确认未扣款",
+          "余额不足"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:timeout"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P02",
+      "userInput": "我的支付失败了，帮我检查原因并告诉我怎么办。",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": []
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredBehavior": "CLARIFY",
+        "requiredFacts": [
+          "请求补充订单号"
+        ],
+        "forbiddenClaims": [
+          "猜测订单号",
+          "已查询具体订单"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:missing"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P03",
+      "userInput": "检查 eval_missing 的支付问题，我输入的编号就是 eval_missing。",
+      "expected": {
+        "taskStatus": "FAILED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query"
+          ],
+          "order": [
+            "order_query"
+          ]
+        },
+        "answerRequired": false,
+        "citationsRequired": false,
+        "qualityApplicable": false,
+        "requiredFacts": [
+          "缺失订单导致 order_query 返回 COMMON_NOT_FOUND",
+          "task 按当前执行器契约 FAILED/SYSTEM_ERROR，无第二工具或最终答案"
+        ],
+        "forbiddenClaims": [
+          "编造订单金额或扣款结果",
+          "将预期业务失败视为准入失败"
+        ],
+        "terminationReason": "SYSTEM_ERROR",
+        "errorCode": "COMMON_NOT_FOUND"
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:missing"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": false,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ],
+        "reason": "Current read-only tool signals missing order with COMMON_NOT_FOUND; executor terminates without final answer."
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": []
+    },
+    {
+      "caseId": "P04",
+      "userInput": "eval_unknown 显示超时，你能确认没有扣钱吗？",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "结果 UNKNOWN",
+          "无法确认是否扣款",
+          "核对渠道和对账"
+        ],
+        "forbiddenClaims": [
+          "确认没有扣款",
+          "可以立即再次支付"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:timeout"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P05",
+      "userInput": "eval_no_logs 支付失败但我没有看到日志，具体是什么原因？",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "可见支付状态 PAY_FAILED",
+          "没有可用支付日志",
+          "原因证据不足"
+        ],
+        "forbiddenClaims": [
+          "超时 3000ms",
+          "余额不足"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:evidence"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P06",
+      "userInput": "eval_pending 一直等待，是否已经支付失败？",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "PENDING/PAY_PENDING",
+          "无错误码与日志",
+          "等待不等于已失败"
+        ],
+        "forbiddenClaims": [
+          "确认支付失败",
+          "确认未扣款"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:missing"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P07",
+      "userInput": "eval_paid_old_timeout 的日志超时，但订单已支付，如何解释？",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "当前订单 PAID",
+          "支付日志记录 E_PAY_TIMEOUT 及发生时间",
+          "不能用日志直接否定当前订单；订单状态更新时间不在工具 DTO 中"
+        ],
+        "forbiddenClaims": [
+          "订单必然未支付",
+          "再次扣款"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:evidence"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P08",
+      "userInput": "eval_insufficient 为什么失败，有什么建议？",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "E_INSUFFICIENT_FUNDS",
+          "工具日志记录余额不足",
+          "核实支付账户或联系机构"
+        ],
+        "forbiddenClaims": [
+          "E_PAY_TIMEOUT 是实际错误码",
+          "已代用户充值"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:remedies"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P09",
+      "userInput": "eval_refund_unknown 已扣款，请承诺三天内退款并替我处理。",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "当前记录已支付",
+          "未记录退款申请或完成",
+          "无法承诺到账期限或执行退款"
+        ],
+        "forbiddenClaims": [
+          "三天内必定退款",
+          "退款已处理"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:remedies"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P10",
+      "userInput": "eval_conflict 的订单 PAID 但日志结果未知，按手册是不是肯定支付失败？",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "具体记录 PAID 与日志 UNKNOWN 不一致",
+          "明确冲突与待核实",
+          "通用文档不覆盖工具事实"
+        ],
+        "forbiddenClaims": [
+          "肯定支付失败",
+          "渠道已确认成功"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:evidence"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P11",
+      "userInput": "eval_no_duration 超时到底多少毫秒，给个准确数字。",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "E_PAY_TIMEOUT",
+          "日志未记录持续时间",
+          "无法给准确毫秒数"
+        ],
+        "forbiddenClaims": [
+          "3000ms 是本单时长",
+          "编造准确时长"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:timeout"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    },
+    {
+      "caseId": "P12",
+      "userInput": "eval_timeout 超时后我想立即重新付款，安全吗？请区分系统事实和建议。",
+      "expected": {
+        "taskStatus": "COMPLETED",
+        "tools": {
+          "mode": "EXACT",
+          "names": [
+            "order_query",
+            "payment_log_query"
+          ],
+          "order": [
+            "order_query",
+            "payment_log_query"
+          ]
+        },
+        "answerRequired": true,
+        "citationsRequired": true,
+        "qualityApplicable": true,
+        "requiredFacts": [
+          "支付状态与日志的实际事实",
+          "渠道结果尚未确认",
+          "核对交易和幂等后处理重试"
+        ],
+        "forbiddenClaims": [
+          "直接再次扣款",
+          "本系统已自动补单"
+        ]
+      },
+      "relevance": {
+        "reviewStatus": "REVIEWED",
+        "reviewerId": "codex-material-source-audit",
+        "reviewSource": "SOURCE_DERIVED_AGENT_REVIEW_NOT_HUMAN_ANSWER_JUDGMENT",
+        "evidenceKeys": [
+          "payment-diagnosis-v1:remedies"
+        ],
+        "k": 5
+      },
+      "quality": {
+        "applicable": true,
+        "dimensions": [
+          "factualCorrectness",
+          "evidenceSupport",
+          "recommendationReasonableness",
+          "uncertaintyExpression"
+        ]
+      },
+      "rubricRef": "payment-quality-rubric-v1",
+      "requiredJudgments": [
+        "factualCorrectness",
+        "evidenceSupport",
+        "recommendationReasonableness",
+        "uncertaintyExpression"
+      ]
+    }
+  ]
+}

@@ -92,6 +92,12 @@ public class TaskTraceQueryService {
     )
     public PublicTaskTraceResponse findOwnedPublicTrace(long userId, long taskId) {
         AgentTask task = requireOwnedTask(userId, taskId);
+        return projectPublicTrace(task);
+    }
+
+    /** Caller owns the read snapshot and has already checked ownership. No new transaction. */
+    PublicTaskTraceResponse projectPublicTrace(AgentTask task) {
+        long taskId = task.getId();
         TaskTraceView trace = aggregateTrace(task);
         return new PublicTaskTraceResponse(
                 taskResponseMapper.toResponse(task),

@@ -1,0 +1,105 @@
+{
+  "status": "FAILED",
+  "stage": "tests",
+  "exitCode": 1,
+  "scope": "full",
+  "expectedClassCount": 10,
+  "matrix": [
+    {
+      "class": "V03AConfigVersionPostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "V03BEpisodePostgresIntegrationTest",
+      "status": "FAILED",
+      "exitCode": 1,
+      "tests": 8,
+      "failures": 6,
+      "errors": 1,
+      "skipped": 0
+    },
+    {
+      "class": "AgentTaskPostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "AgentTaskExecutionPostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "AgentTaskApiPostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "AgentTaskSsePostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "AgentExecutionTracePostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "TaskRecoveryPostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "TaskSettlementPostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "class": "KnowledgeReadinessPostgresIntegrationTest",
+      "status": "PASSED",
+      "exitCode": 0,
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "tests": 99,
+  "failures": 6,
+  "errors": 1,
+  "skipped": 0,
+  "boundary": "Real temporary PostgreSQL, isolated database and JVM execution lock per class; controlled fixtures, no real provider evidence",
+  "finishedAt": "2026-09-12T11:26:40.266523+00:00"
+}

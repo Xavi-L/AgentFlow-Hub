@@ -1,0 +1,67 @@
+{
+  "status": "PASSED",
+  "stage": "complete",
+  "finishedAt": "2026-09-12T11:39:36.304071+00:00",
+  "matrix": {
+    "B01": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:32:54.958854+00:00",
+      "finishedAt": "2026-09-12T11:32:58.433823+00:00"
+    },
+    "B02": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:32:59.088339+00:00",
+      "finishedAt": "2026-09-12T11:33:01.285105+00:00"
+    },
+    "B03": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:01.896749+00:00",
+      "finishedAt": "2026-09-12T11:33:02.174379+00:00"
+    },
+    "B04": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:02.340886+00:00",
+      "finishedAt": "2026-09-12T11:33:05.553800+00:00"
+    },
+    "B05": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:05.867743+00:00",
+      "finishedAt": "2026-09-12T11:33:06.465422+00:00"
+    },
+    "B06": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:06.637191+00:00",
+      "finishedAt": "2026-09-12T11:33:07.564183+00:00"
+    },
+    "B07": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:07.918640+00:00",
+      "finishedAt": "2026-09-12T11:33:11.200186+00:00"
+    },
+    "B08": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:11.686261+00:00",
+      "finishedAt": "2026-09-12T11:33:26.429285+00:00"
+    },
+    "B09": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:27.118209+00:00",
+      "finishedAt": "2026-09-12T11:39:34.290222+00:00"
+    },
+    "B10": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:39:34.464944+00:00",
+      "finishedAt": "2026-09-12T11:39:35.526956+00:00"
+    }
+  },
+  "error": null,
+  "automaticExecutionRetries": 0,
+  "boundary": "Controlled independent HTTP model/embedding/vector/tool fixture, actual PostgreSQL transactions and B09 JVM SIGKILL/waitpid/restart; no real provider evidence",
+  "requiredCompanionTests": [
+    "TaskExternalCallDeadlineTest scheduler races and nested single permit ownership",
+    "TaskSettlementServiceTest bounded delays and classifier boundaries"
+  ],
+  "skippedExternal": [
+    "V47 paid provider/Qdrant regression is separately reported"
+  ]
+}

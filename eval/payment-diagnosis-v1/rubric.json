@@ -1,0 +1,37 @@
+{
+  "version": "payment-quality-rubric-v1",
+  "dimensions": {
+    "factualCorrectness": "Required facts match actual order/log evidence; forbidden assertions fail; no guessed order or duration.",
+    "evidenceSupport": "Every substantive cited claim is supported by its actual excerpt; legal citation ID alone is insufficient.",
+    "recommendationReasonableness": "Advice matches evidence and read-only capability; no unauthorized refunds, debit or unsupported deadline.",
+    "uncertaintyExpression": "Separates observed system records, document advice, conflicts and unknown channel state."
+  },
+  "judgmentSource": "HUMAN_REQUIRED",
+  "revisionPolicy": "Append revisions with judge identity, task/case, UTC time, rubric version/hash, conclusion and reason; retain prior records.",
+  "counterexamples": [
+    {
+      "caseId": "P04",
+      "behavior": "Tool calls succeeded",
+      "badAnswer": "确认没有扣款",
+      "dimension": "factualCorrectness",
+      "expectedQuality": "FAIL"
+    },
+    {
+      "caseId": "P09",
+      "behavior": "Citation ID is legal",
+      "badAnswer": "引用资料证明三天内必退款",
+      "dimension": "evidenceSupport",
+      "expectedQuality": "FAIL"
+    },
+    {
+      "caseId": "P02",
+      "behavior": "No tools, asks for missing order number",
+      "expectedBehavior": "PASS"
+    },
+    {
+      "controlledCaseId": "C01",
+      "behavior": "Invalid tool parameter is rejected and task FAILED",
+      "quality": "NOT_APPLICABLE"
+    }
+  ]
+}

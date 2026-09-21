@@ -1,0 +1,99 @@
+{
+  "status": "PASSED",
+  "stage": "complete",
+  "finishedAt": "2026-09-12T11:57:00.857682+00:00",
+  "matrix": {
+    "A01": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:32:59.271449+00:00",
+      "finishedAt": "2026-09-12T11:33:04.151426+00:00"
+    },
+    "A02": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:04.281471+00:00",
+      "finishedAt": "2026-09-12T11:33:09.261464+00:00"
+    },
+    "A03": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:09.389806+00:00",
+      "finishedAt": "2026-09-12T11:33:14.927187+00:00"
+    },
+    "A04": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:15.144830+00:00",
+      "finishedAt": "2026-09-12T11:33:22.899191+00:00"
+    },
+    "A05": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:23.106670+00:00",
+      "finishedAt": "2026-09-12T11:33:29.407084+00:00"
+    },
+    "A06": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:33:29.575531+00:00",
+      "finishedAt": "2026-09-12T11:39:34.152948+00:00"
+    },
+    "A07": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:39:34.322150+00:00",
+      "finishedAt": "2026-09-12T11:39:44.681347+00:00"
+    },
+    "A08": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:39:44.918188+00:00",
+      "finishedAt": "2026-09-12T11:39:53.709727+00:00"
+    },
+    "A09": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:39:53.958059+00:00",
+      "finishedAt": "2026-09-12T11:40:04.290658+00:00"
+    },
+    "A10": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:40:04.726206+00:00",
+      "finishedAt": "2026-09-12T11:40:58.341805+00:00"
+    },
+    "A11": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:40:58.478833+00:00",
+      "finishedAt": "2026-09-12T11:41:14.507748+00:00"
+    },
+    "A12": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:41:14.996266+00:00",
+      "finishedAt": "2026-09-12T11:41:24.446303+00:00"
+    },
+    "A13": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:41:24.567404+00:00",
+      "finishedAt": "2026-09-12T11:42:59.043366+00:00"
+    },
+    "A14": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:42:59.131330+00:00",
+      "finishedAt": "2026-09-12T11:43:14.786525+00:00"
+    },
+    "A15": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:43:14.933416+00:00",
+      "finishedAt": "2026-09-12T11:43:15.266674+00:00"
+    },
+    "A16": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:43:15.267057+00:00",
+      "finishedAt": "2026-09-12T11:43:24.392441+00:00"
+    },
+    "A17": {
+      "status": "PASSED",
+      "startedAt": "2026-09-12T11:43:24.614597+00:00",
+      "finishedAt": "2026-09-12T11:56:53.538218+00:00"
+    }
+  },
+  "error": null,
+  "automaticExecutionRetries": 0,
+  "recoveryExternalResends": 0,
+  "boundary": "Controlled independent HTTP model and durable tool fixture; real JVM SIGKILL/exit/restart and PostgreSQL; no paid provider evidence",
+  "skippedExternal": [
+    "V47 paid provider/Qdrant evidence is separately reported"
+  ]
+}

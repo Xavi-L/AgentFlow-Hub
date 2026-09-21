@@ -1,0 +1,9 @@
+{
+  "status": "EXECUTION_COMPLETE_HUMAN_REVIEW_PENDING",
+  "stage": "complete",
+  "exitCode": 0,
+  "suiteMode": "REAL_PROVIDER",
+  "plannedCases": 12,
+  "automaticTaskReruns": 0,
+  "humanQualityJudgments": "NOT_EVALUATED"
+}

@@ -103,14 +103,13 @@ Episode 不反向修改 task 或调用 ToolRuntime。
 
 ### 4.3 动态聚合优先
 
-V0.3 规划动态 Episode view/export，候选接口为：
+V0.3-B 冻结动态 Episode 唯一接口为：
 
 ```text
 GET /api/v1/tasks/{taskId}/episode
-GET /api/v1/tasks/{taskId}/episode/export
 ```
 
-由 Trace query service 动态聚合；具体 HTTP/DTO 契约在 V0.3 切片开工前冻结，以上路径不是已实现接口。
+由 Trace query service 动态聚合；HTTP/DTO、容量和一致性契约见本文 V0.3-B 施工节，实际验收见切片。
 
 V0.3 不要求 Episode 持久化。`agent_episode` 缓存/归档留到 V1.5 候选，只有满足以下任一条件时才考虑增加：
 
@@ -405,3 +404,15 @@ V0.3 的评测数据版本、判定标准及 Prompt/config version 必须在可�
 采集真实 Task/Trace 中版本关联、effectiveConfigHash、完整实际快照、持久终态/原因、usage 完整性和调用模型，按 case 保存脱敏 artifacts 及 hash。预期与实际不同记录漂移；applicationRevision=development 或显示标签不能单独充当严格构建身份，要关联可核对 Git SHA+clean/dirty 或不可变构建身份，缺失可报告但不冒充严格版本。
 
 报告保留计划全集和每例关联/拒绝/未知/未完成原因，包括 V0.2 中断和所有失败；A 仅报告工程关联，无质量分数。总预算阈值预先固定，未知用量不当剩余预算充足，必要时停止新增提交并保留 PLANNED/运行未完成。输入与异常/Trace 文件执行敏感内容保护，owner 隔离不被 CLI 绕过。A01–A13 使用受控证据验收不代表真实模型质量提升；V47 缺凭据按 BLOCKED 记录。
+
+## V0.3-B 施工契约：固定评测、比较与动态 Episode
+
+2026-09-12 从 V0.3-A `3aa5ac6` 核对后施工；本节冻结约束，完成情况以切片 B01–B15 实测为准。固定 `payment-diagnosis-v1` 至少 12 条业务样本；REAL_PROVIDER 与 CONTROLLED_CONTRACT 分开。材料包含业务 fixture、语料、初始化脚本、工具实现、分块/embedding/索引配置的内容 hash 与稳定 evidenceKey 到实际文档/generation/chunk 的映射；缺失或运行期漂移必须显式记录。
+
+本地 CLI 在 run/resume 基础上增加分层 report、显式两报告 compare 和 GET-only episode。指标版本、人工 rubric/标签和追加判定 revision 可追溯；原始 planned 分母、所有失败、未判定和 coverage 保留。Hit@K/MRR@K 使用实际有效返回顺序；检索失败为端到端零分但独立分类，未执行/映射缺失为 NOT_EVALUATED。答案存在性、工具执行、引用白名单与四维人工语义判断分别报告，缺人工判定不能默认通过。
+
+compare 只消费明确两份报告及其证据，changedPaths 必须是具体字段路径；逐例核对实际配置、材料等价映射、模型、构建和完整覆盖。未完成、缺材料/构建/Trace/人工判断或未声明差异均为 NOT_COMPARABLE，不输出提升归因或胜负。首次真实基线不生成提升结论；provider 不可观测修订作为限制。report/compare/episode 不调用模型、工具或重跑任务。人工修订追加保存，旧报告判定版本不静默覆盖。
+
+Episode 唯一 HTTP 入口为 GET /api/v1/tasks/{taskId}/episode，不增加 /export 路径。仅终态、owner-scoped、一致只读数据库视图；来源为原 Task/Trace/snapshot/events，不读取今天 Agent 补历史。schemaVersion=agent-episode-v1，含 sourceTaskId/sourceTraceHash/exportedAt/completeness；规范化源投影 hash 排除 exportedAt，保留缺失/恢复不完整性。JSON UTF-8 导出上限 4 MiB，每类记录上限 10000；超限 422/EPISODE_EXPORT_LIMIT_EXCEEDED，不默默截断。加载前另以 PostgreSQL 源行 JSON UTF-8 字节总量 4 MiB 作保守准入（含行元数据）；即使脱敏后更小，超过该源容量也返回 422。加载后仍验证最终导出 JSON 4 MiB，上述两项均属于冻结容量边界。脱敏后投影排除凭据和隐藏思考；缺失 Trace 明示，不能从当前材料重建。无 Episode 表/缓存、Evaluation UI/数据库平台、自动调参、LLM judge 或任务自动重跑。
+
+2026-09-12 B验收收尾：本节能力已实现；B01–B14工程验证通过（真实PG99、CLI A19/B17、前端100/build、V0.2-A17/B10、V48浏览器22与PG806项）。12例REAL_PROVIDER全部终态，实际行为1通过/10失败/1未评、适用人工质量0/11；B15未完成，无B的用户质量确认或提升结论。细节、失败及便携报告见[V0.3切片第11节](../V0.3-slice-docs/01_CONFIG_VERSION_AND_EVALUATION_PACKAGE_INTERFACE.md)。

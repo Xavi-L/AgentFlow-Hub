@@ -964,3 +964,11 @@ V0.2-A 精化：原 step/tool 的 FAILED 约束要求 latency 非空，无法表
 `agent_task` 增加 nullable `config_version_id`、`config_hash`、`effective_config_hash` 及两种 hash 共用的 `hash_algorithm_version`。新 task 在创建事务保存完整关联；历史 task 保持全部缺失，不回填、不改 v1/v2 execution_snapshot 或旧 request_fingerprint。版本关联使用 `(config_version_id, agent_id, user_id, config_hash)` 复合外键，task 存储 hash 与版本内容一致；两种 hash 的算法字段共用 `hash_algorithm_version`，与配置规范化算法一致。配置捕获与 task/首事件写入失败须整体回滚，任务幂等唯一约束及 after-commit dispatch 保持原语义。
 
 Evaluation A 的 `manifest.json` / `journal.jsonl` / artifacts / report 位于本地私有目录；不建立 eval_run/eval_case_result/agent_episode 表。journal 仅持有协调事实，task/Trace 仍是服务端执行事实源；文件契约见 Harness V0.3-A。
+
+## V0.3-B 数据投影
+
+B 不新增数据库表或 migration；已应用 V1–V23 不回改。Episode 在 REPEATABLE_READ 只读事务中聚合原 task、snapshot、configuration、steps、LLM/RAG/tool/events、答案/引用和 recovery；缺失证据进入 completeness，超容量拒绝。sourceTraceHash 对脱敏规范化源投影计算，不含导出时间。容量及字段遵守 Harness B 契约。
+
+固定材料、evidenceKey 映射、分层报告和人工判定 revision 保存在版本化 eval 材料与私有运行目录；旧 revision/hash 可追溯，journal 不获得 task 事实所有权。工具/业务/语料的实际身份和构建证据独立于预期 manifest；秘密不进入数据库或评测文件。
+
+2026-09-12 B验收收尾：本节能力已实现；B01–B14工程验证通过（真实PG99、CLI A19/B17、前端100/build、V0.2-A17/B10、V48浏览器22与PG806项）。12例REAL_PROVIDER全部终态，实际行为1通过/10失败/1未评、适用人工质量0/11；B15未完成，无B的用户质量确认或提升结论。细节、失败及便携报告见[V0.3切片第11节](../V0.3-slice-docs/01_CONFIG_VERSION_AND_EVALUATION_PACKAGE_INTERFACE.md)。

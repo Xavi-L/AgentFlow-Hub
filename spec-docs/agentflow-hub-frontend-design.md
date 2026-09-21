@@ -721,3 +721,9 @@ V43 核心证据必须覆盖真实浏览器登录 → 预配置 Agent 创建任�
 2026-09-12 从 `b875bde` 冻结本轮约束，尚未表示前端验收。Task/Trace 类型兼容可选或 nullable 的 `configuration={configVersionId, configHash, effectiveConfigHash, hashAlgorithmVersion}`，ID/hash 为字符串；保留历史 v1/v2 缺失值，不从当前 Agent 推导身份、不更改 executionSnapshot。既有创建 UI 继续省略版本，由普通后端入口捕获配置，不要求 UI 先发布。重试原未知请求仍保留同一输入/key/请求形态。
 
 新增字段不影响 TaskStatus、recovery 提示、SSE 游标或刷新/GET+Trace 收敛；原始输入和既有绑定 priority 顺序语义保留。A 只做 API/type 兼容和相关测试/build，不增加 Evaluation UI、配置管理新页面、compare 或 Episode 入口。
+
+## V0.3-B 前端兼容投影
+
+B 交付本地评测 CLI 与终态只读 Episode API；不新增 Evaluation/Episode 页面。TaskStatus、SSE、恢复提示与原 Task/Trace 展示保持既有契约；通过现有前端测试/build 和 V48 观察恢复回归验证兼容。质量报告的缺失值/coverage 不能转译为默认通过。
+
+2026-09-12 B验收收尾：本节能力已实现；B01–B14工程验证通过（真实PG99、CLI A19/B17、前端100/build、V0.2-A17/B10、V48浏览器22与PG806项）。12例REAL_PROVIDER全部终态，实际行为1通过/10失败/1未评、适用人工质量0/11；B15未完成，无B的用户质量确认或提升结论。细节、失败及便携报告见[V0.3切片第11节](../V0.3-slice-docs/01_CONFIG_VERSION_AND_EVALUATION_PACKAGE_INTERFACE.md)。

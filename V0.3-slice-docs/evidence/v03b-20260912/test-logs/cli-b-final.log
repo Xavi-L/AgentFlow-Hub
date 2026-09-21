@@ -1,0 +1,24 @@
+test_actual_error_code_and_exact_recovery_subset_are_not_lost (test_evaluation_b.EvaluationBTest.test_actual_error_code_and_exact_recovery_subset_are_not_lost) ... ok
+test_b02_tool_execution_and_legal_citation_can_have_quality_failure (test_evaluation_b.EvaluationBTest.test_b02_tool_execution_and_legal_citation_can_have_quality_failure) ... ok
+test_b03_expected_failure_rejection_and_clarification (test_evaluation_b.EvaluationBTest.test_b03_expected_failure_rejection_and_clarification) ... ok
+test_b04_hit_and_mrr_boundaries_and_failure (test_evaluation_b.EvaluationBTest.test_b04_hit_and_mrr_boundaries_and_failure) ... ok
+test_b05_missing_not_zero_and_original_planned_denominator (test_evaluation_b.EvaluationBTest.test_b05_missing_not_zero_and_original_planned_denominator) ... ok
+test_b06_actual_prompt_only_comparison_and_deployment_drift (test_evaluation_b.EvaluationBTest.test_b06_actual_prompt_only_comparison_and_deployment_drift) ... ok
+test_b07_each_unannounced_material_rule_build_and_model_change_blocks (test_evaluation_b.EvaluationBTest.test_b07_each_unannounced_material_rule_build_and_model_change_blocks) ... ok
+test_b08_generation_missing_and_equivalent_reconstruction (test_evaluation_b.EvaluationBTest.test_b08_generation_missing_and_equivalent_reconstruction) ... ok
+test_b09_omitted_failure_and_tampered_scores_detected (test_evaluation_b.EvaluationBTest.test_b09_omitted_failure_and_tampered_scores_detected) ... ok
+test_b10_partial_usage_and_recovery_downtime (test_evaluation_b.EvaluationBTest.test_b10_partial_usage_and_recovery_downtime) ... ok
+test_b11_b13_episode_get_only_and_hash_boundaries (test_evaluation_b.EvaluationBTest.test_b11_b13_episode_get_only_and_hash_boundaries) ... ok
+test_b12_append_revisions_preserve_report_and_rubric_change_resets_coverage (test_evaluation_b.EvaluationBTest.test_b12_append_revisions_preserve_report_and_rubric_change_resets_coverage) ... ok
+test_b13_report_compare_have_no_network_and_b14_no_improvement_claim (test_evaluation_b.EvaluationBTest.test_b13_report_compare_have_no_network_and_b14_no_improvement_claim) ... ok
+test_build_manifest_missing_tampered_count_paths_and_root_class_block (test_evaluation_b.EvaluationBTest.test_build_manifest_missing_tampered_count_paths_and_root_class_block) ... ok
+test_guard_deletion_and_four_dim_partial_judgments_block_comparison (test_evaluation_b.EvaluationBTest.test_guard_deletion_and_four_dim_partial_judgments_block_comparison) ... ok
+test_missing_arrays_bad_citations_and_invalid_judgment_time_never_pass (test_evaluation_b.EvaluationBTest.test_missing_arrays_bad_citations_and_invalid_judgment_time_never_pass) ... ok
+test_rubric_revision_retains_prior_scores_but_requires_other_case_reassessment (test_evaluation_b.EvaluationBTest.test_rubric_revision_retains_prior_scores_but_requires_other_case_reassessment) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.870s
+
+OK
+{"N_incomplete":0,"N_linked":1,"N_planned":1,"N_scored":1,"evalRunId":"2e9bcb7f-fbf1-492c-8404-9d2a12edf982","executionComplete":true}
+{"comparability":"COMPARABLE","conclusion":"PAIRED_DESCRIPTIVE_OBSERVATIONS_ONLY","missingConditions":[],"unexpectedDifferences":[]}

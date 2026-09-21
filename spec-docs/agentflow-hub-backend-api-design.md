@@ -834,3 +834,11 @@ SSE 沿用持久 TASK_FAILED/TASK_CANCELLED 和原 sequence。终态 payload 的
 Task 详情及 `Trace.task` 通过 `configuration={configVersionId, configHash, effectiveConfigHash, hashAlgorithmVersion}` 暴露同一持久关联；历史 configuration 为 null/省略，不从当下 Agent 补值。Trace 原有 executionSnapshot 结构及来源保留，v1/v2 不升级。两类 hash 不同职责及规范化规则以 Engine/Data 为准，Task 与 Trace 必须读回同一关联。
 
 V0.2 进程准入门禁仍先执行，门禁允许后原幂等回读先于当前 Agent/依赖解析；省略/null 沿用旧指纹，显式版本为新指纹域，相同 key 改版本/形态/原始输入返回 409/TASK_IDEMPOTENCY_CONFLICT。新 API 不绕过 startup/运行降级门禁，不新增评测执行、compare、episode 或评分接口。
+
+## V0.3-B API 投影：只读 Episode
+
+新增 GET /api/v1/tasks/{taskId}/episode，沿用 JWT/owner 和 ApiResponse envelope；不可见 task 为既有 404，非终态 409/TASK_NOT_TERMINAL，超出 4 MiB UTF-8 或任一集合 10000 记录为 422/EPISODE_EXPORT_LIMIT_EXCEEDED。不新增 /export 或评测调度接口。加载前另以 PostgreSQL 源行 JSON UTF-8 字节总量 4 MiB 作保守准入（含行元数据）；即使脱敏后更小，超过该源容量也返回 422。加载后仍验证最终导出 JSON 4 MiB，上述两项均属于冻结容量边界。
+
+返回 agent-episode-v1，包含 sourceTaskId、sourceTraceHash、exportedAt、completeness 及原 Task/Trace 源投影。通过一致只读视图、既有正文脱敏和明确缺失信息导出，稳定事实重复导出 hash 一致；缺失历史不补造、不能用分页截断伪装完整。CLI episode 只 GET 并保存 JSON，report/compare 本地聚合，不发执行请求。
+
+2026-09-12 B验收收尾：本节能力已实现；B01–B14工程验证通过（真实PG99、CLI A19/B17、前端100/build、V0.2-A17/B10、V48浏览器22与PG806项）。12例REAL_PROVIDER全部终态，实际行为1通过/10失败/1未评、适用人工质量0/11；B15未完成，无B的用户质量确认或提升结论。细节、失败及便携报告见[V0.3切片第11节](../V0.3-slice-docs/01_CONFIG_VERSION_AND_EVALUATION_PACKAGE_INTERFACE.md)。

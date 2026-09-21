@@ -170,3 +170,9 @@ Task 创建
 单元测试、mock provider 或某个子模块单独成功，均不能替代这一端到端完成标准。
 
 2026-09-12 交付补充：用户已确认 V0.3-A 手动验证通过并授权提交推送；这是用户确认结果，和此前 V47 自动预检 BLOCKED 的历史记录分开保存。IDE 中已有智谱/DashScope 凭据，此前未传入验收进程；具体说明见 V0.3 切片 §10.5。V0.3-B 仍未施工。
+
+## V0.3-B 本轮规范同步
+
+2026-09-12：HEAD 核对为 V0.3-A `3aa5ac6`，本轮开始 V0.3-B，旧段落的“未施工”描述保留为 A 交付时历史。B 的规范已先同步 Harness/Engine/Data/API/Frontend/Roadmap：固定材料与版本标注、分层指标、严格两报告 compare、只读终态 Episode。B01–B14 工程验证已完成；唯一12例真实运行全部终态，行为1通过/10失败/1待人工、质量0/11，B15人工验收未完成，不能声明全部通过或质量提升。结果与失败记录见切片第11节及其便携evidence。已应用 migration V1–V23 保持不可变。
+
+2026-09-21：按用户调整的收尾目标冻结 `v0.3-baseline` 工程基线；人工质量验收延期，逐例 review 待办关闭。原 B15 未完成、10 个行为 FAIL、人工覆盖 0/11 和 NOT_COMPARABLE 保留，AI 预审仅归档。后续 V1.0 从该冻结点开始，人工 review 不再作为开工前置任务；规范依据见 [Project Spec §7.2–7.3](agentflow-hub-project-spec.md#72-v03质量回归)，交付边界见[基线发布说明](../release-docs/V0.3_BASELINE_RELEASE_NOTES.md)。

@@ -1,0 +1,45 @@
+{
+  "datasetId": "controlled-contract-v1",
+  "version": "1.0.0",
+  "suiteMode": "CONTROLLED_CONTRACT",
+  "cases": [
+    {
+      "caseId": "C01",
+      "userInput": "Controlled invalid tool argument",
+      "expected": {
+        "taskStatus": "FAILED",
+        "terminationReason": "SYSTEM_ERROR",
+        "answerRequired": false,
+        "qualityApplicable": false
+      },
+      "fault": "INVALID_TOOL_PARAMETER",
+      "toolFailureEvidence": {
+        "status": "REJECTED",
+        "errorCode": "TOOL_ARGUMENT_INVALID"
+      }
+    },
+    {
+      "caseId": "C02",
+      "userInput": "Controlled admission rejection",
+      "expected": {
+        "expectedAdmissionError": "AGENT_BINDING_INVALID",
+        "answerRequired": false,
+        "qualityApplicable": false
+      },
+      "fault": "ADMISSION_REJECTED"
+    },
+    {
+      "caseId": "C03",
+      "userInput": "Controlled interrupted execution",
+      "expected": {
+        "taskStatus": "FAILED",
+        "terminationReason": "SYSTEM_ERROR",
+        "answerRequired": false,
+        "qualityApplicable": false,
+        "errorCode": "TASK_RESTART_INTERRUPTED"
+      },
+      "fault": "PROCESS_INTERRUPTION"
+    }
+  ],
+  "boundary": "Definitions for controlled CLI/backend fixtures; never mix these rows into REAL_PROVIDER rates."
+}

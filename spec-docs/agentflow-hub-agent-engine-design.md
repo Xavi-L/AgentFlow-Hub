@@ -855,3 +855,9 @@ Runner 只执行一次业务。保存最初 outcome、usage、预算计数和完
 任务身份存于 task 关联字段，继续使用已有 `agent-task-snapshot-v2`，不升级快照格式。历史 v1/v2 的缺失关联保持缺失，不补造历史版本、不重算旧指纹。V0.2 进程准入门禁仍先执行，门禁允许后先回读 `(owner, clientRequestId)` 再解析当下配置及 Agent/依赖准入；省略/null 版本继续使用原 `agent-task-request-v1` 指纹，显式版本使用带域/版本标记的新指纹，包含 Agent ID、原始输入和显式版本 ID。同 key 更换输入/Agent/显式版本或切换显式与省略形态返回 409/TASK_IDEMPOTENCY_CONFLICT。原请求确认不受后续禁用、草稿或默认变化影响，唯一约束竞态仍回读原 task。
 
 Evaluation 仅调用普通接口，不新增执行/续跑通道；已关联的终态 task 永不重跑。A 不包括 compare、episode、质量指标、UI 或评测数据库平台。
+
+## V0.3-B 执行边界投影
+
+从 `3aa5ac6` 起，Evaluation 的指标/比较/Episode 只读已有执行事实，执行生命周期仍由原 Task/Runner/Engine 所有。report/compare/episode 零新增模型、检索或工具调用，不重跑失败 task。恢复任务保留 usage/执行完整性，completedAt-startedAt 含停机间隔时不作为执行延迟；缺失 usage 不填零。规范细节以 Harness 的 V0.3-B 契约与切片 B01–B15 为准。
+
+2026-09-12 B验收收尾：本节能力已实现；B01–B14工程验证通过（真实PG99、CLI A19/B17、前端100/build、V0.2-A17/B10、V48浏览器22与PG806项）。12例REAL_PROVIDER全部终态，实际行为1通过/10失败/1未评、适用人工质量0/11；B15未完成，无B的用户质量确认或提升结论。细节、失败及便携报告见[V0.3切片第11节](../V0.3-slice-docs/01_CONFIG_VERSION_AND_EVALUATION_PACKAGE_INTERFACE.md)。

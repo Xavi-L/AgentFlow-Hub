@@ -1,0 +1,218 @@
+{
+  "status": "PREFLIGHT_READY",
+  "checks": [
+    {
+      "name": "mvn",
+      "passed": true,
+      "detail": "available"
+    },
+    {
+      "name": "node",
+      "passed": true,
+      "detail": "available"
+    },
+    {
+      "name": "python3",
+      "passed": true,
+      "detail": "available"
+    },
+    {
+      "name": "java21",
+      "passed": true,
+      "detail": "Java 21 required"
+    },
+    {
+      "name": "nodeVersion",
+      "passed": true,
+      "detail": "v24.3.0"
+    },
+    {
+      "name": "postgresBinaries",
+      "passed": true,
+      "detail": "initdb/pg_ctl/createdb/psql required"
+    },
+    {
+      "name": "frontendDependencies",
+      "passed": true,
+      "detail": "npm ci in frontend if missing"
+    },
+    {
+      "name": "browserLaunch",
+      "passed": true,
+      "detail": "headless browser launch/close; no page or provider call"
+    },
+    {
+      "name": "noControlledFixture",
+      "passed": true,
+      "detail": "V43/V45/V46 controls must be absent"
+    },
+    {
+      "name": "embeddingCredential",
+      "passed": true,
+      "detail": "present (validity checked only by real vectorization)"
+    },
+    {
+      "name": "embeddingProfile",
+      "passed": true,
+      "detail": "frozen dashscope/text-embedding-v4/1024 profile"
+    },
+    {
+      "name": "chatModelConfigured",
+      "passed": true,
+      "detail": "explicit requested model"
+    },
+    {
+      "name": "taskDeadline",
+      "passed": true,
+      "detail": "60..300 seconds; default 180"
+    },
+    {
+      "name": "decisionOutputCap",
+      "passed": true,
+      "detail": {
+        "configuredTokens": 8192,
+        "range": "1..16384; default 512; actual cap remains budget-constrained"
+      }
+    },
+    {
+      "name": "decisionJsonSchemaMode",
+      "passed": true,
+      "detail": {
+        "enabled": false,
+        "note": "explicit opt-in; provider/schema compatibility needs separate evidence"
+      }
+    },
+    {
+      "name": "decisionJsonObjectMode",
+      "passed": true,
+      "detail": {
+        "enabled": true,
+        "note": "JSON mode does not enforce a schema; strict application validation remains"
+      }
+    },
+    {
+      "name": "exclusiveDecisionFormat",
+      "passed": true,
+      "detail": "JSON schema and JSON object modes cannot both be enabled"
+    },
+    {
+      "name": "providerThinkingMode",
+      "passed": true,
+      "detail": {
+        "disabled": true,
+        "note": "explicit provider opt-in; no reasoning content is recorded"
+      }
+    },
+    {
+      "name": "decisionJsonSchemaCapability",
+      "passed": true,
+      "detail": "AGENTFLOW_TASK_DECISION_JSON_SCHEMA_ENABLED=true requires OPENAI_CHAT_MODEL to match an exact entry in AGENTFLOW_AGENT_JSON_SCHEMA_MODELS; otherwise the runtime falls back to its unverified-model defaults"
+    },
+    {
+      "name": "decisionJsonObjectCapability",
+      "passed": true,
+      "detail": "AGENTFLOW_TASK_DECISION_JSON_OBJECT_ENABLED=true requires OPENAI_CHAT_MODEL to match an exact entry in AGENTFLOW_AGENT_JSON_OBJECT_MODELS; otherwise the runtime falls back to its unverified-model defaults"
+    },
+    {
+      "name": "providerThinkingCapability",
+      "passed": true,
+      "detail": "AGENTFLOW_TASK_PROVIDER_THINKING_DISABLED=true requires OPENAI_CHAT_MODEL to match an exact entry in AGENTFLOW_AGENT_THINKING_DISABLED_MODELS; otherwise the runtime falls back to its unverified-model defaults"
+    },
+    {
+      "name": "finalOutputCap",
+      "passed": true,
+      "detail": {
+        "configuredTokens": 8192,
+        "range": "1..16384 or unset; frozen reserve remains unchanged"
+      }
+    },
+    {
+      "name": "demoFile",
+      "passed": true,
+      "detail": "one TXT/MD file, at most 2 KiB"
+    },
+    {
+      "name": "V47_BACKEND_PORT",
+      "passed": true,
+      "detail": 18053
+    },
+    {
+      "name": "V47_FRONTEND_PORT",
+      "passed": true,
+      "detail": 5179
+    },
+    {
+      "name": "V47_PG_PORT",
+      "passed": true,
+      "detail": 55453
+    },
+    {
+      "name": "OPENAI_BASE_URL",
+      "passed": true,
+      "detail": "https://open.bigmodel.cn/api/paas/v4"
+    },
+    {
+      "name": "DASHSCOPE_BASE_URL",
+      "passed": true,
+      "detail": "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    },
+    {
+      "name": "QDRANT_BASE_URL",
+      "passed": true,
+      "detail": "http://127.0.0.1:6333"
+    },
+    {
+      "name": "chatCredential",
+      "passed": true,
+      "detail": "loopback may be keyless; remote requires OPENAI_API_KEY"
+    },
+    {
+      "name": "chatModels",
+      "passed": true,
+      "detail": {
+        "httpStatus": 200,
+        "requestedModelListed": true,
+        "note": "read-only /models; generation compatibility remains unverified"
+      }
+    },
+    {
+      "name": "isolatedCollectionName",
+      "passed": true,
+      "detail": "unique v47_ collection required"
+    },
+    {
+      "name": "qdrantServer",
+      "passed": true,
+      "detail": {
+        "httpStatus": 200,
+        "version": "1.19.0"
+      }
+    },
+    {
+      "name": "freshCollection",
+      "passed": true,
+      "detail": {
+        "httpStatus": 404,
+        "collection": "v47_v03b_e5b830eb66cd43e4bc1edc1410d0cfde"
+      }
+    }
+  ],
+  "budget": {
+    "tasks": 12,
+    "retries": 0,
+    "maxSteps": 5,
+    "maxToolCalls": 3,
+    "maxTokens": 288000,
+    "decisionMaxOutputTokens": 8192,
+    "decisionJsonSchemaEnabled": false,
+    "decisionJsonObjectEnabled": true,
+    "providerThinkingDisabled": true,
+    "finalMaxOutputTokens": 8192,
+    "maxDocumentBytes": 2048,
+    "maxChunks": 4,
+    "maxTokensPerTask": 24000,
+    "sourceDocuments": 4
+  },
+  "boundary": "Read-only environment preflight inherited from V47, fixed V0.3-B 12-case plan; no paid generation or embedding probe.",
+  "suiteMode": "REAL_PROVIDER"
+}
