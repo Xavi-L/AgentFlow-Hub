@@ -59,6 +59,10 @@ public class ToolArgumentValidator {
             validateArrayBounds(path, schema);
         }
 
+        if (typeNode != null && typeNode.isTextual() && "string".equals(typeNode.textValue())) {
+            validateStringEnumDefinition(path, schema);
+        }
+
         JsonNode propertiesNode = schema.get("properties");
         if (propertiesNode == null) {
             return;
@@ -194,6 +198,54 @@ public class ToolArgumentValidator {
         if (maximumLength != null && length > maximumLength) {
             throw invalidArguments(path + " is longer than maxLength");
         }
+
+        JsonNode enumNode = schema.get("enum");
+        if (enumNode != null && !matchesStringEnum(enumNode, text)) {
+            throw invalidArguments(path + " is not one of the allowed enum values");
+        }
+    }
+
+    private static void validateStringEnumDefinition(String path, JsonNode schema) {
+        JsonNode enumNode = schema.get("enum");
+        if (enumNode == null) {
+            return;
+        }
+        if (!enumNode.isArray() || enumNode.isEmpty()) {
+            throw invalidDefinition(path + ".enum must be a nonempty array");
+        }
+
+        Long minimumLength = optionalNonnegativeLong(path, schema, "minLength");
+        Long maximumLength = optionalNonnegativeLong(path, schema, "maxLength");
+        if (minimumLength != null && maximumLength != null && minimumLength > maximumLength) {
+            throw invalidDefinition(path + " minLength must not exceed maxLength");
+        }
+
+        Set<String> seen = new HashSet<>();
+        for (JsonNode entry : enumNode) {
+            if (!entry.isTextual()) {
+                throw invalidDefinition(path + ".enum entries must be strings");
+            }
+            String value = entry.textValue();
+            if (!seen.add(value)) {
+                throw invalidDefinition(path + ".enum entries must be unique");
+            }
+            int length = value.codePointCount(0, value.length());
+            if (minimumLength != null && length < minimumLength) {
+                throw invalidDefinition(path + ".enum entry is shorter than minLength");
+            }
+            if (maximumLength != null && length > maximumLength) {
+                throw invalidDefinition(path + ".enum entry is longer than maxLength");
+            }
+        }
+    }
+
+    private static boolean matchesStringEnum(JsonNode enumNode, String value) {
+        for (JsonNode entry : enumNode) {
+            if (entry.isTextual() && entry.textValue().equals(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void validateInteger(String path, JsonNode schema, JsonNode value) {

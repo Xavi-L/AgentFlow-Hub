@@ -55,6 +55,13 @@ agentflow:
       thinking-disabled-models: ${AGENTFLOW_AGENT_THINKING_DISABLED_MODELS:}
   api:
     prefix: /api/v1
+  mcp:
+    require-https: ${AGENTFLOW_MCP_REQUIRE_HTTPS:true}
+    allow-loopback-for-local: ${AGENTFLOW_MCP_ALLOW_LOOPBACK_FOR_LOCAL:false}
+    allowed-hosts: ${AGENTFLOW_MCP_ALLOWED_HOSTS:}
+    max-response-bytes: ${AGENTFLOW_MCP_MAX_RESPONSE_BYTES:262144}
+    connect-timeout-ms: ${AGENTFLOW_MCP_CONNECT_TIMEOUT_MS:3000}
+    secrets: {}
   trace:
     payload:
       # V39 measures the serialized UTF-8 form and fails closed before persistence.

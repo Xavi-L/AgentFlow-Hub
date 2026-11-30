@@ -63,6 +63,7 @@ public interface ToolDefinitionMapper {
             FROM tool_definition
             WHERE status = 'ACTIVE'
               AND deleted_at IS NULL
+              AND type = 'BUILTIN'
             ORDER BY created_at ASC, id ASC
             """)
     List<ToolDefinitionRow> selectAllActive();

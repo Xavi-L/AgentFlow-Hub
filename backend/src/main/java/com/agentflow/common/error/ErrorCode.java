@@ -82,6 +82,56 @@ public enum ErrorCode {
             "Document deletion is temporarily unavailable",
             503
     ),
+    MCP_SERVER_NOT_FOUND("MCP_SERVER_NOT_FOUND", "MCP server is not found", 404),
+    MCP_SERVER_DISABLED("MCP_SERVER_DISABLED", "MCP server is disabled", 409),
+    MCP_SERVER_CODE_ALREADY_EXISTS(
+            "MCP_SERVER_CODE_ALREADY_EXISTS",
+            "MCP server code already exists",
+            409
+    ),
+    MCP_SERVER_CODE_IMMUTABLE("MCP_SERVER_CODE_IMMUTABLE", "MCP server code cannot be modified", 400),
+    MCP_ENDPOINT_NOT_ALLOWED("MCP_ENDPOINT_NOT_ALLOWED", "MCP endpoint URL is not allowed", 400),
+    MCP_SECRET_REF_INVALID("MCP_SECRET_REF_INVALID", "MCP secret reference is invalid", 400),
+    MCP_SECRET_NOT_CONFIGURED(
+            "MCP_SECRET_NOT_CONFIGURED",
+            "Referenced MCP secret is not configured",
+            400
+    ),
+    MCP_SYNC_IN_PROGRESS("MCP_SYNC_IN_PROGRESS", "MCP server sync is already in progress", 409),
+    MCP_SYNC_FAILED("MCP_SYNC_FAILED", "MCP server sync failed", 502),
+    MCP_PROTOCOL_ERROR(
+            "MCP_PROTOCOL_ERROR",
+            "MCP server returned an invalid protocol response",
+            502
+    ),
+    MCP_SERVER_UNREACHABLE("MCP_SERVER_UNREACHABLE", "MCP server is unreachable", 502),
+    MCP_TOOL_SCHEMA_UNSUPPORTED(
+            "MCP_TOOL_SCHEMA_UNSUPPORTED",
+            "MCP tool input schema is not supported",
+            422
+    ),
+    MCP_TOOL_SCHEMA_DRIFT(
+            "MCP_TOOL_SCHEMA_DRIFT",
+            "MCP tool definition has drifted and requires review",
+            409
+    ),
+    MCP_TOOL_NOT_MCP("MCP_TOOL_NOT_MCP", "Operation is only supported for MCP tools", 409),
+    MCP_TOOL_NOT_ENABLEABLE(
+            "MCP_TOOL_NOT_ENABLEABLE",
+            "MCP tool does not satisfy enablement requirements",
+            409
+    ),
+    MCP_TOOL_NOT_DRIFTED(
+            "MCP_TOOL_NOT_DRIFTED",
+            "MCP tool does not have pending schema drift",
+            409
+    ),
+    MCP_RESULT_TOO_LARGE(
+            "MCP_RESULT_TOO_LARGE",
+            "MCP server response exceeds the maximum allowed size",
+            502
+    ),
+    MCP_TOOL_EXECUTION_FAILED("MCP_TOOL_EXECUTION_FAILED", "MCP tool execution failed", 502),
     TOOL_ARGUMENT_INVALID("TOOL_ARGUMENT_INVALID", "Tool arguments are invalid", 400),
     TOOL_NOT_FOUND("TOOL_NOT_FOUND", "Tool is not found", 404),
     TOOL_EXECUTION_FAILED("TOOL_EXECUTION_FAILED", "Tool execution failed", 500),

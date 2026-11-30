@@ -62,7 +62,10 @@ class V03AConfigVersionPostgresIntegrationTest {
 
     @BeforeEach
     void setup() {
-        jdbc.execute("TRUNCATE app_user CASCADE");
+        jdbc.execute("TRUNCATE agent_app, knowledge_base CASCADE");
+        jdbc.update("DELETE FROM tool_definition WHERE type = 'MCP'");
+        jdbc.update("DELETE FROM mcp_server");
+        jdbc.update("DELETE FROM app_user");
         jdbc.update("UPDATE tool_definition SET status='ACTIVE',deleted_at=NULL WHERE id IN (?,?)", ORDER_TOOL, PAYMENT_TOOL);
         jdbc.update("UPDATE tool_definition SET config=jsonb_set(config,'{handler}',to_jsonb('orderQueryTool'::text)) WHERE id=?", ORDER_TOOL);
         jdbc.update("INSERT INTO app_user(id,username,email,password_hash,display_name) VALUES (?, 'v03-owner','v03-owner@example.test','hash','Owner'), (?, 'v03-other','v03-other@example.test','hash','Other')", OWNER, OTHER);

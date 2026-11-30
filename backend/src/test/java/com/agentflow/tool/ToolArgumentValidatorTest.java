@@ -164,6 +164,52 @@ class ToolArgumentValidatorTest {
     }
 
     @Test
+    void shouldAcceptDeclaredStringEnumValuesAndRejectOthers() throws Exception {
+        JsonNode schema = json("""
+                {
+                  "type": "object",
+                  "properties": {
+                    "channelCode": {
+                      "type": "string",
+                      "enum": ["ALIPAY", "WECHAT_PAY", "CARD_GW"],
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "required": ["channelCode"],
+                  "additionalProperties": false
+                }
+                """);
+
+        assertThatCode(() -> validator.validate(schema, json("{\"channelCode\":\"ALIPAY\"}")))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> validator.validate(schema, json("{\"channelCode\":\"CARD_GW\"}")))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> validator.validate(schema, json("{\"channelCode\":\"UNION_PAY\"}")))
+                .isInstanceOf(ToolArgumentValidationException.class);
+        assertThatThrownBy(() -> validator.validate(schema, json("{\"channelCode\":\"alipay\"}")))
+                .isInstanceOf(ToolArgumentValidationException.class);
+    }
+
+    @Test
+    void shouldFailClosedForInvalidStringEnumDefinitions() throws Exception {
+        List<String> invalidSchemas = List.of(
+                "{\"type\":\"string\",\"enum\":[]}",
+                "{\"type\":\"string\",\"enum\":\"ALIPAY\"}",
+                "{\"type\":\"string\",\"enum\":[\"ALIPAY\",\"ALIPAY\"]}",
+                "{\"type\":\"string\",\"enum\":[\"ALIPAY\",1]}",
+                "{\"type\":\"string\",\"enum\":[null]}",
+                "{\"type\":\"string\",\"enum\":[\"A\"],\"minLength\":2}",
+                "{\"type\":\"string\",\"enum\":[\"TOO_LONG\"],\"maxLength\":3}"
+        );
+
+        for (String invalidSchema : invalidSchemas) {
+            assertThatThrownBy(() -> validator.validate(json(invalidSchema), json("\"A\"")))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
     void shouldFailClosedForUnsupportedArrayDefinitions() throws Exception {
         List<String> unsupportedSchemas = List.of(
                 "{\"type\":\"array\"}",

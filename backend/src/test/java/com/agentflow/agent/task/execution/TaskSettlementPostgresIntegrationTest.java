@@ -63,7 +63,10 @@ class TaskSettlementPostgresIntegrationTest {
     @BeforeEach void fixture() {
         jdbc.execute("DROP FUNCTION IF EXISTS settlement_test_fault() CASCADE");
         jdbc.execute("DROP SEQUENCE IF EXISTS settlement_attempts");
-        jdbc.execute("TRUNCATE app_user CASCADE");
+        jdbc.execute("TRUNCATE agent_app, knowledge_base CASCADE");
+        jdbc.update("DELETE FROM tool_definition WHERE type = 'MCP'");
+        jdbc.update("DELETE FROM mcp_server");
+        jdbc.update("DELETE FROM app_user");
         jdbc.update("INSERT INTO app_user (id,username,email,password_hash,display_name) VALUES (1101,'settlement','settlement@example.test','hash','Settlement fixture')");
         jdbc.update("INSERT INTO agent_app (id,user_id,name,system_prompt,model_provider,model_name,max_steps,max_tool_calls,max_tokens,timeout_seconds,status) VALUES (2101,1101,'Settlement','Frozen','openai-compatible','historical',6,4,8000,120,'ACTIVE')");
         task(101, true);

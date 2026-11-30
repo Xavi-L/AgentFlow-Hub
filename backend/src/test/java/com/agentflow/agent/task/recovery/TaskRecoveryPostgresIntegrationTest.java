@@ -58,7 +58,10 @@ class TaskRecoveryPostgresIntegrationTest {
     @BeforeEach
     void fixture() {
         jdbc.execute("DROP FUNCTION IF EXISTS recovery_test_fault() CASCADE");
-        jdbc.execute("TRUNCATE app_user CASCADE");
+        jdbc.execute("TRUNCATE agent_app, knowledge_base CASCADE");
+        jdbc.update("DELETE FROM tool_definition WHERE type = 'MCP'");
+        jdbc.update("DELETE FROM mcp_server");
+        jdbc.update("DELETE FROM app_user");
         jdbc.update("INSERT INTO app_user (id, username, email, password_hash, display_name) VALUES (1101, 'recovery', 'recovery@example.test', 'hash', 'Recovery fixture')");
         jdbc.update("""
                 INSERT INTO agent_app (id, user_id, name, system_prompt, model_provider, model_name,
