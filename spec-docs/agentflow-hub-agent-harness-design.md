@@ -335,7 +335,8 @@ allowlisted MCP server
 
 ### 7.3 版本计划
 
-MCP 不进入 V0.1/V1.0 主线。只有 BUILTIN 工具链、Trace、Tool Policy 和外部调用可靠性已经成熟后，才进入 V2.0 候选。
+- **2026-11-30 调整**：在 BUILTIN 工具链、Trace/Episode、V0.2-B 外部调用中断边界与 V0.3 配置版本完成后，**受控只读 Streamable HTTP MCP Adapter** 已前置为新 **V1.0** 规划（详见 [agentflow-hub-v1-mcp-plan.md](agentflow-hub-v1-mcp-plan.md)，当前尚未施工；不含 `stdio`、写操作工具与自动重试）。
+- 写操作 MCP 工具、通用 `ToolPolicy` 规则引擎与高风险工具人工审批（`WAITING_APPROVAL`）仍保留在后续版本。
 
 ---
 

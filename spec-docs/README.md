@@ -28,10 +28,16 @@
 | `agentflow-hub-backend-api-design.md` | HTTP、SSE、DTO、错误码和内部接口投影 |
 | `agentflow-hub-frontend-design.md` | 前端页面边界、后端状态映射、SSE 恢复和展示规则 |
 | `agentflow-hub-implementation-roadmap.md` | V0.1 施工与验收记录、V0.2/V0.3/V1.x 演进顺序和验收门槛 |
+| `agentflow-hub-v1-mcp-plan.md` | 新 V1.0（受控 MCP 工具接入）总体规划、安全边界、数据/API/前端投影、演示 MCP Server 与分片顺序（当前规划态，尚未施工） |
+| `agentflow-hub-v1.1-decision-and-conversation-plan.md` | 新 V1.1（Agent 第一梯队·上：Native Tool Calling 与轻量多轮 `conversation`）规划文档（规划态，尚未施工） |
+| `agentflow-hub-v1.2-tool-policy-and-hitl-plan.md` | 新 V1.2（Agent 第一梯队·下：写工具副作用治理、最小 `ToolPolicy` 与 `WAITING_APPROVAL` 人工审批）规划文档（规划态，尚未施工） |
+| `agentflow-hub-v1.3-rag-streaming-and-repair-plan.md` | 新 V1.3（Agent 第二梯队：Hybrid Search / Rerank、Provider Token Streaming 与 `LLM_DECISION_REPAIR`）规划文档（规划态，尚未施工） |
 
-### 1.2 规划性文档（Future-Normative）
+### 1.2 规划性文档（Future-Normative）与归档
 
-`agentflow-hub-agent-harness-design.md` 描述 V0.3 的动态 Episode 与轻量 Evaluation，以及 V1.5/V2.0 的 Tool Policy、自动配置对比和受控 MCP 等后续演进。版本归属以 Project Spec 为准；规划条目不表示已经实现，未来章节不得反向扩大 V0.1 范围。
+`agentflow-hub-agent-harness-design.md` 描述 V0.3 的动态 Episode 与轻量 Evaluation，以及后续的 Tool Policy、自动配置对比和受控 MCP 治理边界。2026-11-30 起，受控只读 Streamable HTTP MCP Adapter 已前置为新 V1.0 规划（以 `agentflow-hub-v1-mcp-plan.md` 与 Project Spec 为准）；其余版本归属以 Project Spec 为准。规划条目不表示已经实现，未来章节不得反向扩大已完成版本范围。
+
+`archive/legacy-v1-v2-roadmap-backup-2026-11-30.md` 保存 2026-11-30 调整前的旧版 V1.0–V2.0 及 V0.2 剩余规划备份，仅供查阅与后续按需挑选，不作为当前 V1.0 施工依据。
 
 ### 1.3 信息性文档（Informative）与切片施工契约
 
@@ -176,3 +182,13 @@ Task 创建
 2026-09-12：HEAD 核对为 V0.3-A `3aa5ac6`，本轮开始 V0.3-B，旧段落的“未施工”描述保留为 A 交付时历史。B 的规范已先同步 Harness/Engine/Data/API/Frontend/Roadmap：固定材料与版本标注、分层指标、严格两报告 compare、只读终态 Episode。B01–B14 工程验证已完成；唯一12例真实运行全部终态，行为1通过/10失败/1待人工、质量0/11，B15人工验收未完成，不能声明全部通过或质量提升。结果与失败记录见切片第11节及其便携evidence。已应用 migration V1–V23 保持不可变。
 
 2026-09-21：按用户调整的收尾目标冻结 `v0.3-baseline` 工程基线；人工质量验收延期，逐例 review 待办关闭。原 B15 未完成、10 个行为 FAIL、人工覆盖 0/11 和 NOT_COMPARABLE 保留，AI 预审仅归档。后续 V1.0 从该冻结点开始，人工 review 不再作为开工前置任务；规范依据见 [Project Spec §7.2–7.3](agentflow-hub-project-spec.md#72-v03质量回归)，交付边界见[基线发布说明](../release-docs/V0.3_BASELINE_RELEASE_NOTES.md)。
+
+## 2026-11-30 新 V1.0 规划重定向（受控 MCP）
+
+2026-11-30：项目定位明确聚焦 Agent 核心能力，暂停旧版偏通用后端基建的 V1.0 规划（已归档至 [legacy-v1-v2-roadmap-backup-2026-11-30.md](archive/legacy-v1-v2-roadmap-backup-2026-11-30.md)），建立 `V1.0 → V1.1 → V1.2 → V1.3` 四阶段 Agent 演进规划：
+- **V1.0**：[受控 MCP 工具接入](agentflow-hub-v1-mcp-plan.md)（Streamable HTTP + 演示 MCP Server + 最小前端管理页）；
+- **V1.1**：[Native Tool Calling 与轻量多轮对话](agentflow-hub-v1.1-decision-and-conversation-plan.md)（第一梯队·上）；
+- **V1.2**：[写工具治理、最小 ToolPolicy 与人工审批（HITL）](agentflow-hub-v1.2-tool-policy-and-hitl-plan.md)（第一梯队·下）；
+- **V1.3**：[Hybrid Search / Rerank、流式最终生成与决策自愈](agentflow-hub-v1.3-rag-streaming-and-repair-plan.md)（第二梯队）。
+
+以上四份文档当前均处于规划冻结态，尚未开始任何切片施工；已应用 migration `V1–V23` 保持不可变。

@@ -443,67 +443,58 @@ V0.3 分为独立施工片：A 冻结不可变完整配置版本、普通任务�
 
 2026-09-21 冻结决策：本轮交付目标改为 **`v0.3-baseline` 工程基线冻结**，不包含完成人工答案质量验收。B15 的正式门槛保留，11 例质量判定和 P02 澄清行为仍未评；人工质量验收延期，当前逐例 review 待办关闭，不再要求填写模板，也不计 AI 预审为人工覆盖。未满足的验收项不改为 PASS，但不阻塞本次工程冻结。详见[基线发布说明](../release-docs/V0.3_BASELINE_RELEASE_NOTES.md)。
 
-### 7.3 V1.0：选定的工程化升级
+### 7.3 V1.0：受控 MCP 工具接入（2026-11-30 重定位，规划态）
 
-V1.0 以不可变冻结点 `v0.3-baseline` 对应提交为起点；人工 review 不再作为开始 V1.0 的前置任务。该决定只调整本次交付范围与后续开工依赖，不表示 V0.3 正式质量验收通过，也不降低质量比较所需的证据和覆盖门槛。
+V1.0 以不可变冻结点 `v0.3-baseline` 对应提交为起点；人工 review 不再作为开始 V1.0 的前置任务。该决定只调整交付范围与后续开工依赖，不表示 V0.3 正式质量验收通过，也不降低质量比较所需的证据和覆盖门槛。
 
-在 V0.2/V0.3 基础上按实际需要选择，不要求全部同时实现：
+2026-11-30 起，项目定位明确聚焦 **Agent 核心能力**，暂停旧版 V1.0 中偏通用后端工程化的基建清单（PDF、MinIO、RabbitMQ、多实例部署、用户级限流、Evaluation UI 等，原文已完整归档至 [旧版演进规划备份](archive/legacy-v1-v2-roadmap-backup-2026-11-30.md)），将**受控 MCP 工具接入**确立为新的 **V1.0**（完整规划见 [V1.0 MCP 规划](agentflow-hub-v1-mcp-plan.md)，当前尚未施工）：
 
-- PDF；
-- MinIO 等对象存储；
-- 可靠队列/RabbitMQ；
-- conversation 和多轮展示；
-- 工具管理和工具启停；
-- richer Trace UI；
-- Evaluation UI；
-- 用户级限流；
-- 多实例部署；
-- provider token streaming。
+- 仅支持 **Streamable HTTP** 传输协议（不做 `stdio`），仅支持 MCP `Tools` 能力子集（`initialize` / `tools/list` / `tools/call`）；
+- `ADMIN` 注册受控 MCP Server（URL allowlist + 防 SSRF + `secret_ref` 凭据零泄漏）、触发工具同步、默认 `DISABLED` 审核启用及 schema drift 防护；
+- 仅允许 `READ_ONLY` 只读 MCP 工具（`retryCount = 0`）映射为平台 `tool_definition(type='MCP')`，经 Agent 显式绑定、不可变 `AgentTaskExecutionSnapshot` 与 `ToolRuntime` 硬校验执行，复用 V0.2-B 并发许可/超时/取消与迟到结果隔离，完整落盘 `tool_call_log` / Trace / Episode 并兼容 V0.3 配置版本；
+- 仓库内提供独立轻量演示 MCP Server（支付渠道状态等只读工具），支持 `RAG + BUILTIN + MCP` 混合编排与端到端验收；
+- 前端提供简洁完整的 `/mcp-servers`、`/mcp-servers/:serverId` 管理页，以及 Agent 工具绑定页与 Task/Trace 页的 `BUILTIN` / `MCP` 来源标识。
 
-引入可靠队列/RabbitMQ 的前提是现有单实例 DB task + thread pool 已无法满足可靠投递、吞吐
-或多 worker 需求；不将其作为 V0.2/V0.3 的隐藏前置条件。
+新 V1.0 明确不做：
 
-V1.0 仍不要求：
-
-- 多 Agent；
-- 任意 HTTP/MCP 工具；
-- 插件市场；
-- 完整审批流；
-- 复杂 RBAC；
-- Kubernetes；
-- 完整 Observability 平台。
+- `stdio` 传输协议或本地任意子进程拉起；
+- MCP `Resources` / `Prompts` / `Sampling` 或全网自动发现；
+- 写操作 MCP 工具、自动重试、人工审批（`WAITING_APPROVAL`）或通用 `ToolPolicy` 引擎；
+- 多 Agent、插件市场、Kubernetes、完整 Observability 平台及已归档的旧版后端基建项。
 
 ---
 
-## 8. V1.5 与 V2.0
+## 8. V1.1–V1.3 Agent 演进版本与远期候选项（规划态）
 
-### V1.5
+旧版 V1.0 / V1.5 / V2.0 的完整备份见 [legacy-v1-v2-roadmap-backup-2026-11-30.md](archive/legacy-v1-v2-roadmap-backup-2026-11-30.md)。在 V1.0 受控 MCP 之后，已将高优先级 Agent 能力编排为以下三个递进版本（当前均处于规划态，尚未施工；均不得成为 V1.0 的隐藏前置条件）：
 
-只有在有基线评测后再考虑：
+### 8.1 V1.1：Native Tool Calling 与轻量多轮对话（第一梯队·上）
 
-- `semantic-v1`；
-- Hybrid Search；
-- rerank；
-- 基于 V0.3 评测基线的自动 prompt/model/RAG 配置对比；
-- Episode 持久化缓存；
-- Tool Policy 规则；
-- HTTP tool allowlist；
-- 多实例 SSE fan-out；
-- Redis 限流。
+详见 [agentflow-hub-v1.1-decision-and-conversation-plan.md](agentflow-hub-v1.1-decision-and-conversation-plan.md)：
 
-### V2.0
+- `NativeToolCallDecisionAdapter`：将模型原生 Tool Calling 归一化到平台唯一 `AgentDecision`，不绕过 `ToolRuntime`/预算/Trace，并用 V0.3 Evaluation CLI 与 `STRICT_JSON` 同基线对比；
+- 轻量 `conversation` 上下文：以“每轮提问 = 独立 `AgentTask`”的串行模型和确定性滑动窗口快照支持澄清追问与多轮诊断。
 
-可选探索：
+### 8.2 V1.2：写工具治理、最小 ToolPolicy 与人工审批（第一梯队·下）
 
-- 受控 MCP Adapter；
-- 高风险工具审批；
-- 多 Agent；
-- 可视化流程；
-- 企业组织空间；
-- OpenTelemetry/Prometheus/Grafana；
-- 长期记忆。
+详见 [agentflow-hub-v1.2-tool-policy-and-hitl-plan.md](agentflow-hub-v1.2-tool-policy-and-hitl-plan.md)：
 
-这些能力不得成为 V0.1、V0.2、V0.3 或 V1.0 的隐藏前置条件。
+- `side_effect_class` 副作用分级（`READ_ONLY` / `IDEMPOTENT_WRITE` / `NON_IDEMPOTENT_WRITE`）与受控演示写工具 `payment_issue_ticket_create`；
+- 位于 `ToolRuntime` 硬校验之后的最小 `ToolPolicy` 与 `policy_check_log`；
+- 持久化 `WAITING_APPROVAL` 状态机与 `approval_request`（挂起释放线程、跨重启保留、防篡改与防重复执行、前端审批卡片）。
+
+### 8.3 V1.3：Hybrid Search / Rerank、流式最终生成与决策自愈（第二梯队）
+
+详见 [agentflow-hub-v1.3-rag-streaming-and-repair-plan.md](agentflow-hub-v1.3-rag-streaming-and-repair-plan.md)：
+
+- 零新中间件的 PostgreSQL 词法 + Qdrant 向量 + RRF 融合与可选 `RerankGateway`（经 V0.3 Evaluation CLI 实测验证 `Hit@K / MRR@K`）；
+- `LLM_FINAL_GENERATION` 的真实 Provider Token Streaming（时间/字节双阈值聚合写库、保持断线续传与终态权威一致）；
+- 显式受预算约束的单次 `LLM_DECISION_REPAIR` 决策格式修复。
+
+### 8.4 远期探索与已归档的通用后端基建（暂缓）
+
+- 多 Agent、可视化工作流、长期记忆、语义分块（`semantic-v1`）、HTTP tool allowlist、Episode 持久化缓存、自动配置对比；
+- 已归档的通用后端基建（PDF、MinIO、RabbitMQ、多实例部署、Redis 限流/SSE fan-out、企业组织、OpenTelemetry/Prometheus/Grafana）。
 
 ---
 

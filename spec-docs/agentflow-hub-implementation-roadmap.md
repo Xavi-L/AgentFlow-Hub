@@ -699,41 +699,40 @@ Task Trace
 不再沿用旧 Harness 文档中分别推迟到 V1.0/V1.5 的归属；接口、存储和阈值仍需切片冻结。
 Evaluation UI 留 V1.0 候选，自动配置对比与 Episode 持久化缓存留 V1.5 候选。
 
-### V1.0：选定的工程化升级
+### V1.0：受控 MCP 工具接入（2026-11-30 重定位，规划态）
 
-按实际需要选择，而非全部强制同时实现：
+2026-11-30 起，旧版 V1.0（PDF、MinIO、RabbitMQ、多实例等偏通用后端基建）与 V1.5/V2.0 规划已整体备份至 [legacy-v1-v2-roadmap-backup-2026-11-30.md](archive/legacy-v1-v2-roadmap-backup-2026-11-30.md)。新 V1.0 聚焦 Agent 核心能力，完整规划与 Release Gate 见 [agentflow-hub-v1-mcp-plan.md](agentflow-hub-v1-mcp-plan.md)，按以下 3 片推进（当前仅规划冻结，尚未施工）：
 
-- PDF；
-- MinIO；
-- 可靠队列/RabbitMQ；
-- conversation；
-- 工具管理；
-- richer Trace UI；
-- Evaluation UI；
-- 用户级限流；
-- 多实例部署；
-- provider token streaming。
+- `V1.0-A`：受控 Streamable HTTP MCP Server 注册、SSRF/Allowlist 护栏、`tools/list` 同步映射、默认 `DISABLED` 审核与 drift 检测、`V24` migration 及仓库内独立演示 MCP Server 骨架；
+- `V1.0-B`：Agent 工具绑定与不可变快照扩展、`ToolRuntime` 按类型分发（`McpToolExecutor`）、V0.2-B 并发许可/超时/取消/迟到隔离、`tool_call_log`/Trace/Episode 与 V0.3 配置版本兼容；
+- `V1.0-C`：前端 `/mcp-servers` 与 `/mcp-servers/:serverId` 管理页、Agent 绑定页与 Task/Trace 页 MCP 标识改造、受控浏览器回归及真实模型 + Qdrant + BUILTIN + 演示 MCP Server 混合编排端到端验收。
 
-引入 RabbitMQ 的前提：单实例 DB task + thread pool 已经无法满足可靠投递、吞吐或多 worker 需求。RabbitMQ 不是“项目看起来更完整”的必选装饰。
+### V1.1：Native Tool Calling 与轻量多轮对话（第一梯队·上，规划态）
 
-### V1.5
+详见 [agentflow-hub-v1.1-decision-and-conversation-plan.md](agentflow-hub-v1.1-decision-and-conversation-plan.md)（尚未施工）：
 
-- semantic-v1，在评测证明优于 baseline 后；
-- rerank/Hybrid Search；
-- 基于 V0.3 评测基线的自动 Prompt/model/RAG 配置对比；
-- Tool Policy；
-- HTTP adapter；
-- Episode persistence cache；
-- Redis fan-out/限流。
+- `V1.1-A`：`NativeToolCallDecisionAdapter`、`decisionProtocolMode` 配置版本化与 V0.3 Evaluation CLI 同基线对比；
+- `V1.1-B`：`agent_conversation` 串行多轮上下文、确定性滑动窗口快照与前端运行页会话栏。
 
-### V2.0
+### V1.2：写工具治理、最小 ToolPolicy 与人工审批（第一梯队·下，规划态）
 
-- 受控 MCP；
-- Approval；
-- 多 Agent；
-- 工作流；
-- 企业组织；
-- 完整 observability stack。
+详见 [agentflow-hub-v1.2-tool-policy-and-hitl-plan.md](agentflow-hub-v1.2-tool-policy-and-hitl-plan.md)（尚未施工）：
+
+- `V1.2-A`：`side_effect_class` 副作用分级、最小 `ToolPolicyEvaluator` 与 `policy_check_log`；
+- `V1.2-B`：`WAITING_APPROVAL` 持久状态机、`approval_request`、V0.2-A 重启兼容与幂等演示写工具 `payment_issue_ticket_create`；
+- `V1.2-C`：前端审批卡片/待审批列表、Trace 策略与审批展示及端到端验收。
+
+### V1.3：Hybrid Search / Rerank、流式最终生成与决策自愈（第二梯队，规划态）
+
+详见 [agentflow-hub-v1.3-rag-streaming-and-repair-plan.md](agentflow-hub-v1.3-rag-streaming-and-repair-plan.md)（尚未施工，三片可按需独立调整先后）：
+
+- `V1.3-A`：PostgreSQL 词法 + Qdrant 向量 + RRF 融合、可选 `RerankGateway` 与 V0.3 评测指标对比；
+- `V1.3-B`：`LLM_FINAL_GENERATION` 真实 Provider Token Streaming 与时间/字节批聚合 `ANSWER_CHUNK`；
+- `V1.3-C`：显式受预算约束的单次 `LLM_DECISION_REPAIR` 修复路径与数据库复合约束同步。
+
+### 远期探索与已归档基建
+
+远期候选项与旧版后端基建归档分别见 [Project Spec 第 8.4 节](agentflow-hub-project-spec.md#84-远期探索与已归档的通用后端基建暂缓) 与 [旧版规划备份](archive/legacy-v1-v2-roadmap-backup-2026-11-30.md)。
 
 ---
 
@@ -845,3 +844,13 @@ A01–A13 全验收须覆盖真实 disposable PostgreSQL、一致并发捕获、
 按用户明确决定，当前逐例人工 review 待办关闭，人工质量验收延期；本次交付改为 `v0.3-baseline`，不宣称正式 `v0.3` 全验收通过。B15 仍为 `INCOMPLETE_HUMAN_REVIEW`，已确定的 10 个行为 FAIL、P02 行为未评、质量覆盖 0/11 和严格比较 `NOT_COMPARABLE` 均保留。AI 预审只作未经人工逐项复核的归档，不提交 HUMAN judgment。
 
 后续 V1.0 从 `v0.3-baseline` 对应提交开始，人工 review 不再是开工前置任务；此决定不自动授权新切片，也不改变正式质量比较门槛。冻结过程不重跑模型评测、不调优、不新增评分系统、不移动已有 tag。发布范围、历史工程验证与剩余问题见[基线发布说明](../release-docs/V0.3_BASELINE_RELEASE_NOTES.md)。
+
+### 2026-11-30 新 V1.0–V1.3 Agent 演进规划冻结
+
+按用户决定，项目后续聚焦 Agent 方向，暂缓旧版后端工程化规划（已归档至 [legacy-v1-v2-roadmap-backup-2026-11-30.md](archive/legacy-v1-v2-roadmap-backup-2026-11-30.md)），完成四版递进规划：
+- **V1.0**（[受控 MCP 工具接入](agentflow-hub-v1-mcp-plan.md)）：Streamable HTTP + 演示 MCP Server + 最小前端管理页；
+- **V1.1**（[Native Tool Calling 与轻量多轮对话](agentflow-hub-v1.1-decision-and-conversation-plan.md)）：第一梯队·上；
+- **V1.2**（[写工具治理、最小 ToolPolicy 与人工审批](agentflow-hub-v1.2-tool-policy-and-hitl-plan.md)）：第一梯队·下；
+- **V1.3**（[Hybrid Search / Rerank、流式最终生成与决策自愈](agentflow-hub-v1.3-rag-streaming-and-repair-plan.md)）：第二梯队。
+
+本轮仅完成规划与规范对齐，**尚未建立任何 `V1.x-slice-docs/` 施工契约或修改业务代码/migration**；正式开工前逐片冻结对应切片契约。

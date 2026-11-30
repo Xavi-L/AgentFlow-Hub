@@ -101,13 +101,13 @@ MCP
 
 只执行 `BUILTIN`。数据库即使存在其他类型定义，也不能进入 Agent snapshot。
 
-### V1.x
+### V1.0（2026-11-30 重定位，规划态）
 
-可评估受控 HTTP adapter。必须由管理员配置完整 endpoint，模型只能提供 schema 参数，不能控制 scheme、host、port 或完整 URL。
+受控只读 **Streamable HTTP** MCP Adapter 前置为新 V1.0（详见 [agentflow-hub-v1-mcp-plan.md](agentflow-hub-v1-mcp-plan.md)，当前尚未施工）。MCP tool 仍映射为平台 `tool_definition(type='MCP')`，经 `ADMIN` 审核启用、显式 Agent binding、不可变 task snapshot（含 `inputSchemaHash`）、`ToolRuntime` 硬校验、V0.2-B 并发许可与超时/取消边界执行并落盘 `tool_call_log`；仅允许 `READ_ONLY`、`retryCount = 0`，禁止 `stdio`，模型不能直接操作 MCP client 或感知 URL/凭据。
 
-### V2.0
+### 后续版本（V1.x / V2.0）
 
-可评估 allowlist MCP Adapter。MCP tool 仍映射到平台 ToolDefinition，并继续经过 binding、snapshot、ToolRuntime、timeout 和 Trace；模型不能直接操作 MCP client。
+可按需评估受控 HTTP adapter、写操作 MCP 工具、通用 `ToolPolicy` 规则与人工审批（`WAITING_APPROVAL`）。HTTP adapter 必须由管理员配置完整 endpoint，模型只能提供 schema 参数，不能控制 scheme、host、port 或完整 URL。
 
 ---
 
