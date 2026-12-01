@@ -9,8 +9,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.agentflow.agent.engine.TaskExecutionProperties;
+import com.agentflow.agent.engine.TaskExternalCallDeadline;
 import com.agentflow.common.error.BusinessException;
 import com.agentflow.common.error.ErrorCode;
+import com.agentflow.tool.adapter.mcp.McpToolExecutor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
@@ -178,6 +181,35 @@ class DefaultToolRuntimeTest {
     }
 
     @Test
+    void shouldRejectActiveMcpDefinitionOnStandaloneExecutionWithoutCallingExecutors() throws Exception {
+        ToolDefinition mcpDefinition = mcpDefinition();
+        ToolExecutorRouter router = Mockito.mock(ToolExecutorRouter.class);
+        McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
+        DefaultToolRuntime mcpRuntime = new DefaultToolRuntime(
+                definitionService,
+                new ToolArgumentValidator(),
+                router,
+                mcpToolExecutor,
+                logService,
+                Clock.fixed(Instant.parse("2026-05-01T04:00:00Z"), ZoneOffset.UTC),
+                new TaskExternalCallDeadline(new TaskExecutionProperties())
+        );
+        when(definitionService.findActiveById(mcpDefinition.id())).thenReturn(Optional.of(mcpDefinition));
+
+        assertThatThrownBy(() -> mcpRuntime.execute(
+                ToolExecutionCommand.standalone(mcpDefinition.id(), objectMapper.createObjectNode())
+        )).isInstanceOfSatisfying(BusinessException.class, ex ->
+                assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.COMMON_PARAM_INVALID));
+
+        ArgumentCaptor<ToolExecutionResult> resultCaptor = ArgumentCaptor.forClass(ToolExecutionResult.class);
+        verify(logService).recordRejected(any(), any(), resultCaptor.capture(), any());
+        assertThat(resultCaptor.getValue().toolCode()).isEqualTo("mcp__demo__payment_channel_status_query");
+        assertThat(resultCaptor.getValue().errorCode()).isEqualTo("COMMON_PARAM_INVALID");
+        verify(logService, never()).recordRunning(any(), any(), any());
+        verifyNoInteractions(router, mcpToolExecutor);
+    }
+
+    @Test
     void shouldReturnToolNotFoundWithoutWritingALog() {
         when(definitionService.findActiveById(999L)).thenReturn(Optional.empty());
 
@@ -304,6 +336,36 @@ class DefaultToolRuntimeTest {
                 false,
                 "MEDIUM",
                 "ACTIVE"
+        );
+    }
+
+    private ToolDefinition mcpDefinition() throws Exception {
+        return new ToolDefinition(
+                300000000000000001L,
+                "mcp__demo__payment_channel_status_query",
+                "Payment channel status",
+                "description",
+                "MCP",
+                objectMapper.readTree("""
+                        {
+                          "type": "object",
+                          "properties": {
+                            "channel": {"type": "string", "minLength": 1, "maxLength": 64}
+                          },
+                          "required": ["channel"],
+                          "additionalProperties": false
+                        }
+                        """),
+                objectMapper.createObjectNode(),
+                objectMapper.readTree("{\"readonly\":true,\"remoteToolName\":\"payment_channel_status_query\"}"),
+                3000,
+                0,
+                false,
+                "MEDIUM",
+                "ACTIVE",
+                901L,
+                "demo",
+                "Demo MCP"
         );
     }
 

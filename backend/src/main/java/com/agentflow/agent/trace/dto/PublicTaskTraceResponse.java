@@ -157,8 +157,31 @@ public record PublicTaskTraceResponse(
             String errorMessage,
             OffsetDateTime startedAt,
             OffsetDateTime finishedAt,
-            OffsetDateTime createdAt
+            OffsetDateTime createdAt,
+            String toolType,
+            String mcpServerCode
     ) {
+        public ToolCall(
+                String id,
+                String toolId,
+                String toolCode,
+                String toolName,
+                JsonNode arguments,
+                JsonNode result,
+                String status,
+                int retryCount,
+                Integer latencyMs,
+                String errorCode,
+                String errorMessage,
+                OffsetDateTime startedAt,
+                OffsetDateTime finishedAt,
+                OffsetDateTime createdAt
+        ) {
+            this(id, toolId, toolCode, toolName, arguments, result, status, retryCount,
+                    latencyMs, errorCode, errorMessage, startedAt, finishedAt, createdAt,
+                    "BUILTIN", null);
+        }
+
         public ToolCall {
             arguments = copyJson(arguments, "arguments");
             result = result == null ? null : result.deepCopy();

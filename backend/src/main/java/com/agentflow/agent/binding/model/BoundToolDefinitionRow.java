@@ -9,6 +9,12 @@ public class BoundToolDefinitionRow {
     private String inputSchemaJson;
     private String configJson;
     private Integer timeoutMs;
+    private String type;
+    private Long mcpServerId;
+    private String mcpServerCode;
+    private Integer mcpServerTimeoutMs;
+    private Integer retryCount;
+    private Boolean requiresConfirmation;
 
     public Long getToolId() { return toolId; }
     public void setToolId(Long toolId) { this.toolId = toolId; }
@@ -24,4 +30,18 @@ public class BoundToolDefinitionRow {
     public void setConfigJson(String configJson) { this.configJson = configJson; }
     public Integer getTimeoutMs() { return timeoutMs; }
     public void setTimeoutMs(Integer timeoutMs) { this.timeoutMs = timeoutMs; }
+    public String getType() { return type; }
+    public void setType(String type) { this.type = type; }
+    public Long getMcpServerId() { return mcpServerId; }
+    public void setMcpServerId(Long mcpServerId) { this.mcpServerId = mcpServerId; }
+    public String getMcpServerCode() { return mcpServerCode; }
+    public void setMcpServerCode(String mcpServerCode) { this.mcpServerCode = mcpServerCode; }
+    public Integer getMcpServerTimeoutMs() { return mcpServerTimeoutMs; }
+    public void setMcpServerTimeoutMs(Integer mcpServerTimeoutMs) { this.mcpServerTimeoutMs = mcpServerTimeoutMs; }
+    public Integer getRetryCount() { return retryCount; }
+    public void setRetryCount(Integer retryCount) { this.retryCount = retryCount; }
+    public Boolean getRequiresConfirmation() { return requiresConfirmation; }
+    public void setRequiresConfirmation(Boolean requiresConfirmation) {
+        this.requiresConfirmation = requiresConfirmation;
+    }
 }

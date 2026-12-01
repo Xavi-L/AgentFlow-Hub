@@ -94,13 +94,34 @@ public record AgentTaskExecutionSnapshot(
             JsonNode inputSchema,
             String inputSchemaHash,
             String implementationVersion,
-            int timeoutMs
+            int timeoutMs,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String toolType,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String mcpServerId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String mcpServerCode
     ) {
         public ToolSnapshot {
             if (inputSchema == null || !inputSchema.isObject()) {
                 throw new IllegalArgumentException("inputSchema must be an object");
             }
             inputSchema = inputSchema.deepCopy();
+        }
+
+        public ToolSnapshot(
+                String toolId,
+                String toolCode,
+                String name,
+                String description,
+                JsonNode inputSchema,
+                String inputSchemaHash,
+                String implementationVersion,
+                int timeoutMs
+        ) {
+            this(toolId, toolCode, name, description, inputSchema, inputSchemaHash,
+                    implementationVersion, timeoutMs, null, null, null);
+        }
+
+        public String effectiveToolType() {
+            return toolType == null || toolType.isBlank() ? "BUILTIN" : toolType;
         }
 
         @Override

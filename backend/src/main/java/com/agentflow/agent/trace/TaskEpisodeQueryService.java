@@ -105,7 +105,7 @@ public class TaskEpisodeQueryService {
                 String expected = switch (step.path("stepType").asText()) {
                     case "PRE_RETRIEVAL" -> "ragRetrievals";
                     case "LLM_DECISION", "LLM_FINAL_GENERATION" -> "llmCalls";
-                    case "TOOL_CALL" -> "toolCalls";
+                    case "TOOL_CALL" -> isCachedToolReuse(step) ? null : "toolCalls";
                     default -> null;
                 };
                 if (expected != null && step.path(expected).isEmpty()) missing.add("STEP_CALL_RECORDS_MISSING:" + step.path("id").asText());
@@ -156,6 +156,11 @@ public class TaskEpisodeQueryService {
             result.putNull("executionLatencyReason");
         }
         return result;
+    }
+
+    private static boolean isCachedToolReuse(JsonNode step) {
+        JsonNode reused = step.path("summary").path("reused");
+        return reused.isBoolean() && reused.booleanValue();
     }
 
     private JsonNode sanitizeText(JsonNode node) {

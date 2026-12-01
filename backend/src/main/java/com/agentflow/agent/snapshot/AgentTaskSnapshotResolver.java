@@ -22,6 +22,7 @@ import com.agentflow.agent.snapshot.AgentTaskExecutionSnapshot.ToolSnapshot;
 import com.agentflow.common.error.BusinessException;
 import com.agentflow.common.error.ErrorCode;
 import com.agentflow.knowledge.readiness.KnowledgeReadConfiguration;
+import com.agentflow.tool.adapter.mcp.McpToolSchemaValidator;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -67,6 +68,7 @@ public class AgentTaskSnapshotResolver {
     private final ObjectMapper objectMapper;
     private final String applicationRevision;
     private final AgentExecutionSettingsPolicy executionSettingsPolicy;
+    private final McpToolSchemaValidator schemaValidator;
 
     public AgentTaskSnapshotResolver(
             AgentAppMapper agentAppMapper,
@@ -76,7 +78,20 @@ public class AgentTaskSnapshotResolver {
             String applicationRevision
     ) {
         this(agentAppMapper, knowledgeBindingMapper, toolBindingMapper, objectMapper,
-                applicationRevision, AgentExecutionSettingsPolicy.defaults());
+                applicationRevision, AgentExecutionSettingsPolicy.defaults(),
+                new McpToolSchemaValidator());
+    }
+
+    public AgentTaskSnapshotResolver(
+            AgentAppMapper agentAppMapper,
+            AgentKnowledgeBindingMapper knowledgeBindingMapper,
+            AgentToolBindingMapper toolBindingMapper,
+            ObjectMapper objectMapper,
+            String applicationRevision,
+            AgentExecutionSettingsPolicy executionSettingsPolicy
+    ) {
+        this(agentAppMapper, knowledgeBindingMapper, toolBindingMapper, objectMapper,
+                applicationRevision, executionSettingsPolicy, new McpToolSchemaValidator());
     }
 
     @Autowired
@@ -86,7 +101,8 @@ public class AgentTaskSnapshotResolver {
             AgentToolBindingMapper toolBindingMapper,
             ObjectMapper objectMapper,
             @Value("${agentflow.runtime.application-revision:development}") String applicationRevision,
-            AgentExecutionSettingsPolicy executionSettingsPolicy
+            AgentExecutionSettingsPolicy executionSettingsPolicy,
+            McpToolSchemaValidator schemaValidator
     ) {
         this.agentAppMapper = Objects.requireNonNull(agentAppMapper, "agentAppMapper must not be null");
         this.knowledgeBindingMapper = Objects.requireNonNull(
@@ -96,6 +112,7 @@ public class AgentTaskSnapshotResolver {
         this.toolBindingMapper = Objects.requireNonNull(toolBindingMapper, "toolBindingMapper must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.executionSettingsPolicy = Objects.requireNonNull(executionSettingsPolicy, "executionSettingsPolicy");
+        this.schemaValidator = Objects.requireNonNull(schemaValidator, "schemaValidator must not be null");
         this.applicationRevision = applicationRevision == null || applicationRevision.isBlank()
                 ? "development"
                 : applicationRevision.trim();
@@ -279,34 +296,104 @@ public class AgentTaskSnapshotResolver {
         try {
             JsonNode inputSchema = objectMapper.readTree(row.getInputSchemaJson());
             JsonNode config = objectMapper.readTree(row.getConfigJson());
-            String expectedHandler = ALLOWED_TOOL_HANDLERS.get(row.getToolCode());
-            if (expectedHandler == null
-                    || config == null || !config.isObject()
-                    || !expectedHandler.equals(config.path("handler").asText())
-                    || !config.path("readonly").asBoolean(false)
-                    || inputSchema == null || !inputSchema.isObject()
-                    || row.getTimeoutMs() == null || row.getTimeoutMs() <= 0) {
-                throw invalidBinding("Tool definition is invalid");
+            String type = row.getType() == null || row.getType().isBlank()
+                    ? "BUILTIN"
+                    : row.getType();
+            if ("BUILTIN".equals(type)) {
+                String expectedHandler = ALLOWED_TOOL_HANDLERS.get(row.getToolCode());
+                if (expectedHandler == null
+                        || config == null || !config.isObject()
+                        || !expectedHandler.equals(config.path("handler").asText())
+                        || !config.path("readonly").asBoolean(false)
+                        || inputSchema == null || !inputSchema.isObject()
+                        || row.getTimeoutMs() == null || row.getTimeoutMs() <= 0) {
+                    throw invalidBinding("Tool definition is invalid");
+                }
+                JsonNode configuredVersion = config.get("implementationVersion");
+                if (configuredVersion != null
+                        && (!configuredVersion.isTextual()
+                        || !IMPLEMENTATION_VERSION.equals(configuredVersion.textValue()))) {
+                    throw invalidBinding("Tool implementation version is unsupported");
+                }
+                return new ToolSnapshot(
+                        String.valueOf(row.getToolId()),
+                        row.getToolCode(),
+                        row.getName(),
+                        row.getDescription(),
+                        inputSchema,
+                        sha256CanonicalJson(inputSchema),
+                        IMPLEMENTATION_VERSION,
+                        row.getTimeoutMs(),
+                        "BUILTIN",
+                        null,
+                        null
+                );
             }
-            JsonNode configuredVersion = config.get("implementationVersion");
-            if (configuredVersion != null
-                    && (!configuredVersion.isTextual()
-                    || !IMPLEMENTATION_VERSION.equals(configuredVersion.textValue()))) {
-                throw invalidBinding("Tool implementation version is unsupported");
+            if ("MCP".equals(type)) {
+                return resolveMcpTool(row, inputSchema, config);
             }
-            return new ToolSnapshot(
-                    String.valueOf(row.getToolId()),
-                    row.getToolCode(),
-                    row.getName(),
-                    row.getDescription(),
-                    inputSchema,
-                    sha256CanonicalJson(inputSchema),
-                    IMPLEMENTATION_VERSION,
-                    row.getTimeoutMs()
-            );
+            throw invalidBinding("Tool type is unsupported");
         } catch (JsonProcessingException ex) {
             throw invalidBinding("Tool definition JSON is invalid");
         }
+    }
+
+    private ToolSnapshot resolveMcpTool(
+            BoundToolDefinitionRow row,
+            JsonNode inputSchema,
+            JsonNode config
+    ) {
+        String remoteToolName = text(config, "remoteToolName");
+        String implementationVersion = text(config, "implementationVersion");
+        if (row.getMcpServerId() == null || row.getMcpServerId() <= 0
+                || row.getMcpServerCode() == null || row.getMcpServerCode().isBlank()
+                || config == null || !config.isObject()
+                || !config.path("readonly").asBoolean(false)
+                || config.path("schemaDrifted").asBoolean(false)
+                || config.path("remoteMissing").asBoolean(false)
+                || remoteToolName == null || remoteToolName.isBlank()
+                || implementationVersion == null || implementationVersion.isBlank()
+                || (row.getRetryCount() != null && row.getRetryCount() != 0)
+                || Boolean.TRUE.equals(row.getRequiresConfirmation())
+                || inputSchema == null || !inputSchema.isObject()
+                || row.getTimeoutMs() == null || row.getTimeoutMs() <= 0
+                || schemaValidator.findViolation(inputSchema).isPresent()) {
+            throw invalidBinding("Tool definition is invalid");
+        }
+
+        String schemaHash = sha256CanonicalJson(inputSchema);
+        JsonNode remoteSchemaHash = config.get("remoteSchemaHash");
+        if (remoteSchemaHash != null
+                && (!remoteSchemaHash.isTextual()
+                || !schemaHash.equals(remoteSchemaHash.textValue()))) {
+            throw invalidBinding("Tool definition is invalid");
+        }
+
+        int timeoutMs = row.getTimeoutMs();
+        if (row.getMcpServerTimeoutMs() != null && row.getMcpServerTimeoutMs() > 0) {
+            timeoutMs = Math.min(timeoutMs, row.getMcpServerTimeoutMs());
+        }
+        return new ToolSnapshot(
+                String.valueOf(row.getToolId()),
+                row.getToolCode(),
+                row.getName(),
+                row.getDescription(),
+                inputSchema,
+                schemaHash,
+                implementationVersion,
+                timeoutMs,
+                "MCP",
+                String.valueOf(row.getMcpServerId()),
+                row.getMcpServerCode()
+        );
+    }
+
+    private static String text(JsonNode node, String field) {
+        if (node == null) {
+            return null;
+        }
+        JsonNode value = node.get(field);
+        return value != null && value.isTextual() ? value.textValue() : null;
     }
 
     private static void requireFixedEmbeddingProfile(BoundKnowledgeBaseRow knowledgeBase) {

@@ -8,7 +8,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /** Explicit snapshot allowlists and safe projection of the existing internal Trace DTO. */
@@ -23,7 +25,12 @@ public class PublicTaskTraceProjector {
     }
 
     public List<PublicTaskTraceResponse.Step> steps(TaskTraceView trace) {
+        return steps(trace, null);
+    }
+
+    public List<PublicTaskTraceResponse.Step> steps(TaskTraceView trace, JsonNode projectedSnapshot) {
         JsonNode safe = payloadProjector.project(objectMapper.valueToTree(trace.steps()));
+        annotateToolCalls(safe, projectedSnapshot);
         for (JsonNode step : safe) {
             for (JsonNode call : step.path("llmCalls")) {
                 ObjectNode request = pick(call.path("requestSnapshot"), "messages", "modelProvider", "modelName",
@@ -82,10 +89,72 @@ public class PublicTaskTraceProjector {
         ArrayNode tools = objectMapper.createArrayNode();
         for (JsonNode tool : snapshot.path("tools")) {
             tools.add(pick(tool, "toolId", "toolCode", "name", "description", "inputSchema",
-                    "inputSchemaHash", "implementationVersion", "timeoutMs"));
+                    "inputSchemaHash", "implementationVersion", "timeoutMs",
+                    "toolType", "mcpServerId", "mcpServerCode"));
         }
         result.set("tools", tools);
         return result;
+    }
+
+    private void annotateToolCalls(JsonNode safe, JsonNode projectedSnapshot) {
+        Map<String, ToolMetadata> byId = new HashMap<>();
+        Map<String, ToolMetadata> byCode = new HashMap<>();
+        if (projectedSnapshot != null && projectedSnapshot.path("tools").isArray()) {
+            for (JsonNode tool : projectedSnapshot.path("tools")) {
+                String toolId = text(tool, "toolId");
+                String toolCode = text(tool, "toolCode");
+                ToolMetadata metadata = new ToolMetadata(
+                        text(tool, "toolType"),
+                        text(tool, "mcpServerCode")
+                );
+                if (toolId != null) {
+                    byId.put(toolId, metadata);
+                }
+                if (toolCode != null) {
+                    byCode.put(toolCode, metadata);
+                }
+            }
+        }
+        for (JsonNode step : safe) {
+            for (JsonNode call : step.path("toolCalls")) {
+                if (!call.isObject()) {
+                    continue;
+                }
+                ObjectNode projectedCall = (ObjectNode) call;
+                ToolMetadata metadata = null;
+                String toolId = text(call, "toolId");
+                if (toolId != null) {
+                    metadata = byId.get(toolId);
+                }
+                if (metadata == null) {
+                    String toolCode = text(call, "toolCode");
+                    if (toolCode != null) {
+                        metadata = byCode.get(toolCode);
+                    }
+                }
+                String toolType = metadata != null
+                        && metadata.toolType() != null
+                        && !metadata.toolType().isBlank()
+                        ? metadata.toolType()
+                        : "BUILTIN";
+                projectedCall.put("toolType", toolType);
+                if (metadata != null
+                        && metadata.mcpServerCode() != null
+                        && !metadata.mcpServerCode().isBlank()) {
+                    projectedCall.put("mcpServerCode", metadata.mcpServerCode());
+                } else {
+                    projectedCall.remove("mcpServerCode");
+                }
+            }
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value != null && value.isTextual() ? value.textValue() : null;
+    }
+
+    private record ToolMetadata(String toolType, String mcpServerCode) {
     }
 
     private ObjectNode pick(JsonNode source, String... fields) {

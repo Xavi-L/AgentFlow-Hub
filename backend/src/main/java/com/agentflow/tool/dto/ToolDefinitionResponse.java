@@ -16,7 +16,10 @@ public record ToolDefinitionResponse(
         int retryCount,
         boolean requiresConfirmation,
         String permissionLevel,
-        String status
+        String status,
+        String mcpServerCode,
+        String mcpServerName,
+        boolean readonly
 ) {
     public static ToolDefinitionResponse from(ToolDefinition tool) {
         return new ToolDefinitionResponse(
@@ -31,7 +34,10 @@ public record ToolDefinitionResponse(
                 tool.retryCount(),
                 tool.requiresConfirmation(),
                 tool.permissionLevel(),
-                tool.status()
+                tool.status(),
+                tool.mcpServerCode(),
+                tool.mcpServerName(),
+                tool.readonly()
         );
     }
 }

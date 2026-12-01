@@ -399,6 +399,44 @@ class DemoFaultModeTests(unittest.TestCase):
             "merchant_risk_policy_query",
         )
 
+    def test_large_content_bytes_fault_and_reset(self):
+        self._set_faults(largeContentBytes=70000)
+        status, headers, body = rpc(
+            self.port,
+            "tools/call",
+            {
+                "name": "payment_channel_status_query",
+                "arguments": {"channelCode": "ALIPAY"},
+            },
+        )
+        self.assertEqual(status, 200)
+        result = body["result"]
+        self.assertFalse(result["isError"])
+        self.assertEqual(len(result["structuredContent"]["diagnosticDump"]), 70000)
+        self.assertEqual(
+            json.loads(result["content"][0]["text"]),
+            result["structuredContent"],
+        )
+
+        status, headers, raw = http_request(
+            self.port,
+            "POST",
+            "/_test/reset",
+            {},
+            {"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["faults"]["largeContentBytes"], 0)
+        status, headers, body = rpc(
+            self.port,
+            "tools/call",
+            {
+                "name": "payment_channel_status_query",
+                "arguments": {"channelCode": "ALIPAY"},
+            },
+        )
+        self.assertNotIn("diagnosticDump", body["result"]["structuredContent"])
+
     def test_invalid_json_rpc(self):
         self._set_faults(invalidJsonRpc=True)
         status, headers, raw = http_request(

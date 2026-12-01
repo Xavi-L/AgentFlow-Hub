@@ -123,7 +123,7 @@ public class AgentConfigVersionTransactions {
         if (!kbIds.isEmpty() && !Set.copyOf(kbIds).equals(Set.copyOf(
                 knowledge.selectBindableOwnedKnowledgeBaseIds(userId, kbIds))))
             throw new BusinessException(ErrorCode.AGENT_BINDING_INVALID, "Knowledge base binding is invalid");
-        if (!toolIds.isEmpty() && !Set.copyOf(toolIds).equals(Set.copyOf(tools.selectBindableV01ToolIds(toolIds))))
+        if (!toolIds.isEmpty() && !Set.copyOf(toolIds).equals(Set.copyOf(tools.selectBindableToolIds(toolIds))))
             throw new BusinessException(ErrorCode.AGENT_BINDING_INVALID, "Tool binding is invalid");
         // Definition hard validation is performed again when a task resolves its actual snapshot.
         if (!toolIds.isEmpty()) snapshots.validateToolDefinitions(tools.selectSelectedSnapshotTools(toolIds));

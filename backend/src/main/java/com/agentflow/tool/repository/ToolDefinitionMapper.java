@@ -22,49 +22,73 @@ public interface ToolDefinitionMapper {
             @Result(property = "timeoutMs", column = "timeout_ms"),
             @Result(property = "retryCount", column = "retry_count"),
             @Result(property = "requiresConfirmation", column = "requires_confirmation"),
-            @Result(property = "permissionLevel", column = "permission_level")
+            @Result(property = "permissionLevel", column = "permission_level"),
+            @Result(property = "mcpServerId", column = "mcp_server_id"),
+            @Result(property = "mcpServerCode", column = "mcp_server_code"),
+            @Result(property = "mcpServerName", column = "mcp_server_name")
     })
     @Select("""
-            SELECT id,
-                   tool_code,
-                   name,
-                   description,
-                   type,
-                   input_schema::text AS input_schema_json,
-                   output_schema::text AS output_schema_json,
-                   config::text AS config_json,
-                   timeout_ms,
-                   retry_count,
-                   requires_confirmation,
-                   permission_level,
-                   status
-            FROM tool_definition
-            WHERE id = #{toolId}
-              AND status = 'ACTIVE'
-              AND deleted_at IS NULL
+            SELECT td.id,
+                   td.tool_code,
+                   td.name,
+                   td.description,
+                   td.type,
+                   td.input_schema::text AS input_schema_json,
+                   td.output_schema::text AS output_schema_json,
+                   td.config::text AS config_json,
+                   td.timeout_ms,
+                   td.retry_count,
+                   td.requires_confirmation,
+                   td.permission_level,
+                   td.status,
+                   td.mcp_server_id,
+                   ms.server_code AS mcp_server_code,
+                   ms.name AS mcp_server_name
+            FROM tool_definition td
+            LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL
+            WHERE td.id = #{toolId}
+              AND td.status = 'ACTIVE'
+              AND td.deleted_at IS NULL
             """)
     ToolDefinitionRow selectActiveById(@Param("toolId") Long toolId);
 
     @ResultMap("toolDefinitionResult")
     @Select("""
-            SELECT id,
-                   tool_code,
-                   name,
-                   description,
-                   type,
-                   input_schema::text AS input_schema_json,
-                   output_schema::text AS output_schema_json,
-                   config::text AS config_json,
-                   timeout_ms,
-                   retry_count,
-                   requires_confirmation,
-                   permission_level,
-                   status
-            FROM tool_definition
-            WHERE status = 'ACTIVE'
-              AND deleted_at IS NULL
-              AND type = 'BUILTIN'
-            ORDER BY created_at ASC, id ASC
+            SELECT td.id,
+                   td.tool_code,
+                   td.name,
+                   td.description,
+                   td.type,
+                   td.input_schema::text AS input_schema_json,
+                   td.output_schema::text AS output_schema_json,
+                   td.config::text AS config_json,
+                   td.timeout_ms,
+                   td.retry_count,
+                   td.requires_confirmation,
+                   td.permission_level,
+                   td.status,
+                   td.mcp_server_id,
+                   ms.server_code AS mcp_server_code,
+                   ms.name AS mcp_server_name
+            FROM tool_definition td
+            LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL
+            WHERE td.status = 'ACTIVE'
+              AND td.deleted_at IS NULL
+              AND (
+                td.type = 'BUILTIN'
+                OR (
+                  td.type = 'MCP'
+                  AND td.retry_count = 0
+                  AND td.requires_confirmation = FALSE
+                  AND COALESCE((td.config ->> 'readonly')::boolean, false) = TRUE
+                  AND COALESCE((td.config ->> 'schemaDrifted')::boolean, false) = FALSE
+                  AND COALESCE((td.config ->> 'remoteMissing')::boolean, false) = FALSE
+                  AND ms.id IS NOT NULL
+                  AND ms.status = 'ACTIVE'
+                  AND ms.transport_type = 'STREAMABLE_HTTP'
+                )
+              )
+            ORDER BY td.created_at ASC, td.id ASC
             """)
     List<ToolDefinitionRow> selectAllActive();
 }

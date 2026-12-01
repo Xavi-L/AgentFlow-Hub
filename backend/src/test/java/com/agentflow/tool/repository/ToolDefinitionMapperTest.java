@@ -24,10 +24,13 @@ class ToolDefinitionMapperTest {
 
         assertThat(statement.getSqlCommandType()).isEqualTo(SqlCommandType.SELECT);
         assertThat(sql.getSql()).contains(
-                "FROM tool_definition",
-                "WHERE id = ?",
-                "status = 'ACTIVE'",
-                "deleted_at IS NULL",
+                "FROM tool_definition td",
+                "LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL",
+                "ms.server_code AS mcp_server_code",
+                "ms.name AS mcp_server_name",
+                "WHERE td.id = ?",
+                "td.status = 'ACTIVE'",
+                "td.deleted_at IS NULL",
                 "input_schema::text AS input_schema_json",
                 "config::text AS config_json"
         );
@@ -45,7 +48,10 @@ class ToolDefinitionMapperTest {
                         "timeoutMs",
                         "retryCount",
                         "requiresConfirmation",
-                        "permissionLevel"
+                        "permissionLevel",
+                        "mcpServerId",
+                        "mcpServerCode",
+                        "mcpServerName"
                 );
     }
 
@@ -58,10 +64,21 @@ class ToolDefinitionMapperTest {
         BoundSql sql = statement.getBoundSql(null);
 
         assertThat(sql.getSql()).contains(
-                "FROM tool_definition",
-                "WHERE status = 'ACTIVE'",
-                "deleted_at IS NULL",
-                "ORDER BY created_at ASC, id ASC"
+                "FROM tool_definition td",
+                "LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL",
+                "ms.server_code AS mcp_server_code",
+                "ms.name AS mcp_server_name",
+                "WHERE td.status = 'ACTIVE'",
+                "td.deleted_at IS NULL",
+                "td.type = 'BUILTIN'",
+                "td.type = 'MCP'",
+                "td.retry_count = 0",
+                "td.requires_confirmation = FALSE",
+                "schemaDrifted",
+                "remoteMissing",
+                "ms.status = 'ACTIVE'",
+                "ms.transport_type = 'STREAMABLE_HTTP'",
+                "ORDER BY td.created_at ASC, td.id ASC"
         );
         assertThat(sql.getSql()).doesNotContain("user_id", "owner_id", "INSERT", "UPDATE", "DELETE FROM");
         assertThat(sql.getParameterMappings()).isEmpty();

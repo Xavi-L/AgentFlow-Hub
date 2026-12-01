@@ -132,6 +132,11 @@ public enum ErrorCode {
             502
     ),
     MCP_TOOL_EXECUTION_FAILED("MCP_TOOL_EXECUTION_FAILED", "MCP tool execution failed", 502),
+    TOOL_DEFINITION_CHANGED(
+            "TOOL_DEFINITION_CHANGED",
+            "Tool definition no longer matches the execution snapshot",
+            409
+    ),
     TOOL_ARGUMENT_INVALID("TOOL_ARGUMENT_INVALID", "Tool arguments are invalid", 400),
     TOOL_NOT_FOUND("TOOL_NOT_FOUND", "Tool is not found", 404),
     TOOL_EXECUTION_FAILED("TOOL_EXECUTION_FAILED", "Tool execution failed", 500),

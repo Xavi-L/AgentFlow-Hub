@@ -187,6 +187,22 @@ class V03BEpisodePostgresIntegrationTest {
     }
 
     @Test
+    void cachedToolReuseStepIsCompleteWhileUnreusedMissingLogRemainsPartial() {
+        jdbc.update("""
+                INSERT INTO agent_step(id,task_id,step_index,step_type,status,title,summary,started_at,ended_at,latency_ms,created_at)
+                VALUES (33011,?,1,'TOOL_CALL','SUCCESS','Reused','{"stepId":"33011","toolCode":"order_query","reused":true}',
+                '2026-09-11T00:00:01Z','2026-09-11T00:00:02Z',1000,'2026-09-11T00:00:01Z')
+                """, TASK);
+        JsonNode reused = ok();
+        assertThat(reused.at("/completeness/status").asText()).isEqualTo("COMPLETE");
+        assertThat(reused.at("/completeness/missingSources").isEmpty()).isTrue();
+        jdbc.update("UPDATE agent_step SET summary='{\"stepId\":\"33011\",\"toolCode\":\"order_query\",\"reused\":false}' WHERE id=33011");
+        JsonNode unreused = ok();
+        assertThat(unreused.at("/completeness/status").asText()).isEqualTo("PARTIAL");
+        assertThat(unreused.at("/completeness/missingSources").toString()).contains("STEP_CALL_RECORDS_MISSING:33011");
+    }
+
+    @Test
     void countCapacityAllows10000AndRejects10001WithoutSilentTruncation() {
         jdbc.update("DELETE FROM agent_task_event WHERE task_id=?", TASK);
         jdbc.update("""

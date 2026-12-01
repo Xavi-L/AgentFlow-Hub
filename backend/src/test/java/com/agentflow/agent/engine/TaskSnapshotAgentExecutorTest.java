@@ -12,6 +12,8 @@ import com.agentflow.agent.task.execution.*;
 import com.agentflow.agent.task.model.*;
 import com.agentflow.agent.task.service.AgentTaskLifecycleTransactionService;
 import com.agentflow.agent.trace.*;
+import com.agentflow.common.error.BusinessException;
+import com.agentflow.common.error.ErrorCode;
 import com.agentflow.infra.llm.*;
 import com.agentflow.tool.*;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -836,6 +838,133 @@ class TaskSnapshotAgentExecutorTest {
         verify(gateway, times(1)).chat(any());
         verifyNoInteractions(tools);
         assertThat(llmLogs).extracting(LlmCallRecord::callType).containsExactly(LlmCallType.DECISION);
+    }
+
+    @Test
+    void hybridBuiltinAndMcpToolsStaySandboxedInPromptsAndComplete() throws Exception {
+        TaskExecutionProperties properties = new TaskExecutionProperties();
+        properties.setDecisionJsonSchemaEnabled(true);
+        executor = executor(properties);
+        properties.setDecisionJsonSchemaEnabled(false);
+        String mcpCode = "mcp__demo__payment_channel_status_query";
+        JsonNode orderSchema = mapper.readTree("""
+                {"type":"object","properties":{"orderNo":{"type":"string","maxLength":64}},
+                 "required":["orderNo"],"additionalProperties":false}
+                """);
+        JsonNode mcpSchema = mapper.readTree("""
+                {"type":"object","properties":{"channel":{"type":"string","minLength":1,"maxLength":64}},
+                 "required":["channel"],"additionalProperties":false}
+                """);
+        List<AgentTaskExecutionSnapshot.ToolSnapshot> frozenTools = List.of(
+                new AgentTaskExecutionSnapshot.ToolSnapshot("11", "order_query", "Order", "Get order",
+                        orderSchema, "hash-order", "builtin-v1", 1000),
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", mcpCode, "Payment channel status",
+                        "Get payment channel status", mcpSchema, "hash-mcp", "mcp-v1", 2000,
+                        "MCP", "901", "demo"));
+        when(rag.retrieve(any(), any())).thenReturn(evidence());
+        doAnswer(call -> {
+            ToolExecutionCommand command = call.getArgument(0);
+            String code = command.toolId() == 11L ? "order_query" : mcpCode;
+            return ToolExecutionResult.success(code, "Known result",
+                    mapper.createObjectNode().put("status", "OK"), 2);
+        }).when(tools).execute(any());
+        script(call("order_query", "{\"orderNo\":\"A\"}"),
+                call(mcpCode, "{\"channel\":\"ALIPAY\"}"), finish(), "Answer [S1]");
+
+        TaskExecutionOutcome outcome = executor.execute(request(5, 3, 50000, 100000, frozenTools));
+
+        assertThat(outcome.resultType()).isEqualTo(TaskExecutionResultType.COMPLETED);
+        assertThat(outcome.errorCode()).isNull();
+        assertThat(outcome.toolCallsUsed()).isEqualTo(2);
+        verify(tools, times(2)).execute(any());
+        ArgumentCaptor<LlmChatRequest> requests = ArgumentCaptor.forClass(LlmChatRequest.class);
+        verify(gateway, times(4)).chat(requests.capture());
+        JsonNode availableTools = mapper.readTree(
+                requests.getAllValues().getFirst().messages().get(2).content()).path("availableTools");
+        assertThat(availableTools).hasSize(2);
+        for (JsonNode tool : availableTools) {
+            assertThat(fieldNames(tool)).containsExactlyInAnyOrder(
+                    "toolCode", "name", "description", "inputSchema");
+        }
+        assertThat(availableTools.get(1).path("toolCode").asText()).isEqualTo(mcpCode);
+        assertThat(availableTools.toString())
+                .doesNotContain("mcpServerId", "mcpServerCode", "endpointUrl", "secretRef", "901");
+        JsonNode thirdPayload = mapper.readTree(
+                requests.getAllValues().get(2).messages().get(2).content());
+        assertThat(thirdPayload.path("observations")).hasSize(2);
+        JsonNode mcpObservation = thirdPayload.path("observations").get(1);
+        assertThat(mcpObservation.path("type").asText()).isEqualTo("UNTRUSTED_TOOL_RESULT");
+        assertThat(mcpObservation.path("toolCode").asText()).isEqualTo(mcpCode);
+        LlmResponseSchema schema = requests.getAllValues().getFirst().responseSchema();
+        assertThat(schema).isNotNull();
+        JsonNode branches = schema.schema().path("oneOf");
+        assertThat(branches).hasSize(3);
+        JsonNode mcpBranch = branches.get(1);
+        assertThat(mcpBranch.path("properties").path("toolCode").path("const").asText())
+                .isEqualTo(mcpCode);
+        assertThat(mcpBranch.path("properties").path("arguments")).isEqualTo(mcpSchema);
+        assertThat(requests.getAllValues().subList(0, 3)).allSatisfy(modelRequest ->
+                assertThat(modelRequest.responseSchema()).isEqualTo(schema));
+        assertThat(requests.getAllValues().getLast().responseSchema()).isNull();
+    }
+
+    @Test
+    void invalidMcpSnapshotIdentityIsRejectedBeforeAnyExternalCall() throws Exception {
+        JsonNode schema = mapper.createObjectNode().put("type", "object");
+        List<AgentTaskExecutionSnapshot.ToolSnapshot> invalidTools = List.of(
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", "mcp__demo__x", "X", "d", schema,
+                        "h", "mcp-v1", 1000, "MCP", null, "demo"),
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", "mcp__demo__x", "X", "d", schema,
+                        "h", "mcp-v1", 1000, "MCP", "0", "demo"),
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", "mcp__demo__x", "X", "d", schema,
+                        "h", "mcp-v1", 1000, "MCP", "-1", "demo"),
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", "mcp__demo__x", "X", "d", schema,
+                        "h", "mcp-v1", 1000, "MCP", "901", " "),
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", "mcp__demo__x", "X", "d", schema,
+                        "h", "mcp-v1", 1000, "MCP", "abc", "demo"));
+
+        for (AgentTaskExecutionSnapshot.ToolSnapshot invalid : invalidTools) {
+            TaskExecutionOutcome outcome = executor.execute(
+                    request(5, 3, 50000, 100000, List.of(invalid)));
+            assertThat(outcome.errorCode()).isEqualTo("AGENT_INVALID_SNAPSHOT");
+        }
+        verifyNoInteractions(gateway, tools, rag);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "MCP_SERVER_DISABLED", "TOOL_DEFINITION_CHANGED",
+            "MCP_TOOL_EXECUTION_FAILED", "MCP_RESULT_TOO_LARGE"})
+    void mcpRuntimeFailuresPropagateStableCodeToStepEventAndOutcome(String code) throws Exception {
+        String mcpCode = "mcp__demo__payment_channel_status_query";
+        JsonNode schema = mapper.createObjectNode().put("type", "object");
+        List<AgentTaskExecutionSnapshot.ToolSnapshot> frozenTools = List.of(
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", mcpCode, "Payment channel status",
+                        "Get payment channel status", schema, "hash-mcp", "mcp-v1", 2000,
+                        "MCP", "901", "demo"));
+        doThrow(new BusinessException(ErrorCode.valueOf(code))).when(tools).execute(any());
+        script(call(mcpCode, "{}"));
+
+        TaskExecutionOutcome outcome = executor.execute(request(5, 3, 50000, 100000, frozenTools));
+
+        assertThat(outcome.resultType()).isEqualTo(TaskExecutionResultType.FAILED);
+        assertThat(outcome.errorCode()).isEqualTo(code);
+        verify(recorder).failStep(argThat(step -> step.stepType() == StepType.TOOL_CALL),
+                eq(code), anyString());
+        ArgumentCaptor<TaskEventRecord> events = ArgumentCaptor.forClass(TaskEventRecord.class);
+        verify(recorder, atLeastOnce()).appendEvent(events.capture());
+        TaskEventRecord failedTool = events.getAllValues().stream()
+                .filter(event -> event.eventType() == TaskEventType.TOOL_FINISHED)
+                .reduce((first, second) -> second)
+                .orElseThrow();
+        assertThat(failedTool.payload().path("status").asText()).isEqualTo("FAILED");
+        assertThat(failedTool.payload().path("errorCode").asText()).isEqualTo(code);
+    }
+
+    private static List<String> fieldNames(JsonNode node) {
+        List<String> names = new ArrayList<>();
+        node.fieldNames().forEachRemaining(names::add);
+        return names;
     }
 
     private TaskExecutionRequest missingIdentifierRequest(String rulesVersion) {

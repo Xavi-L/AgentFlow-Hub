@@ -1,5 +1,6 @@
 package com.agentflow.tool.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -49,7 +50,16 @@ class ToolControllerTest {
                         .value(3))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[0].length()"
-                ).value(12))
+                ).value(15))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].mcpServerCode"
+                ).value(nullValue()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].mcpServerName"
+                ).value(nullValue()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].readonly"
+                ).value(true))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[0].id"
                 ).value("270000000000000001"))
@@ -97,7 +107,7 @@ class ToolControllerTest {
                 ).doesNotExist())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[2].length()"
-                ).value(12))
+                ).value(15))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[2].id"
                 ).value("290000000000000001"))
@@ -124,6 +134,52 @@ class ToolControllerTest {
                 ).value("string"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[2].config"
+                ).doesNotExist());
+
+        verify(definitionService).listActive();
+        verifyNoInteractions(runtime);
+    }
+
+    @Test
+    void shouldProjectActiveMcpToolWithoutLeakingEndpointOrSecret() throws Exception {
+        ToolDefinitionService definitionService = Mockito.mock(ToolDefinitionService.class);
+        ToolRuntime runtime = Mockito.mock(ToolRuntime.class);
+        when(definitionService.listActive()).thenReturn(List.of(mcpDefinition()));
+
+        mockMvc(definitionService, runtime).perform(MockMvcRequestBuilders.get("/api/v1/tools")
+                        .header("X-Trace-Id", "af-test-mcp-tool-list"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.length()")
+                        .value(1))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].length()"
+                ).value(15))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].type"
+                ).value("MCP"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].mcpServerCode"
+                ).value("v10a-demo"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].mcpServerName"
+                ).value("V10A Demo"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].readonly"
+                ).value(true))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].config"
+                ).doesNotExist())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].endpointUrl"
+                ).doesNotExist())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].secretRef"
+                ).doesNotExist())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].authType"
+                ).doesNotExist())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].authHeaderName"
                 ).doesNotExist());
 
         verify(definitionService).listActive();
@@ -483,6 +539,50 @@ class ToolControllerTest {
                 false,
                 "LOW",
                 "ACTIVE"
+        );
+    }
+
+    private ToolDefinition mcpDefinition() throws Exception {
+        return new ToolDefinition(
+                5001L,
+                "mcp__v10a-demo__payment_channel_status_query",
+                "Payment Channel Status Query",
+                "Query the status of a payment channel.",
+                "MCP",
+                objectMapper.readTree("""
+                        {
+                          "type":"object",
+                          "properties":{"channel":{"type":"string","minLength":1,"maxLength":64}},
+                          "required":["channel"],
+                          "additionalProperties":false
+                        }
+                        """),
+                objectMapper.readTree("""
+                        {
+                          "type":"object",
+                          "properties":{"status":{"type":"string"}}
+                        }
+                        """),
+                objectMapper.readTree("""
+                        {
+                          "readonly":true,
+                          "remoteToolName":"payment_channel_status_query",
+                          "implementationVersion":"mcp-v1-abc",
+                          "remoteSchemaHash":"hash",
+                          "endpointUrl":"https://internal.example/mcp",
+                          "secretRef":"agentflow.mcp.secrets.demo-token",
+                          "authType":"BEARER_TOKEN",
+                          "authHeaderName":"Authorization"
+                        }
+                        """),
+                8000,
+                0,
+                false,
+                "LOW",
+                "ACTIVE",
+                9001L,
+                "v10a-demo",
+                "V10A Demo"
         );
     }
 }

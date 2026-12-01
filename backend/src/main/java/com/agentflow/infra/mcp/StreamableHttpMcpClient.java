@@ -25,7 +25,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Synchronous Streamable HTTP MCP client used only for {@code initialize} + {@code tools/list}.
+ * Synchronous Streamable HTTP MCP client used for {@code initialize}, {@code tools/list} and
+ * {@code tools/call}.
  *
  * <p>Every outbound request re-runs {@link McpEndpointValidator#validate(String)} so a DNS
  * rebinding between handshake and listing cannot point the connection at an unchecked address.
@@ -70,24 +71,81 @@ public class StreamableHttpMcpClient {
             throw unreachable();
         }
         Instant deadline = Instant.now().plusMillis(timeoutMs);
-        AuthHeader authHeader = resolveAuthHeader(auth);
+        AuthHeader authHeader = resolveAuthHeader(auth, Mode.LIST);
 
-        String sessionId = initialize(endpointUrl, deadline, authHeader);
-        sendInitialized(endpointUrl, deadline, authHeader, sessionId);
+        String sessionId = initialize(endpointUrl, deadline, authHeader, Mode.LIST, null);
+        sendInitialized(endpointUrl, deadline, authHeader, sessionId, Mode.LIST, null);
         return listToolPages(endpointUrl, deadline, authHeader, sessionId, MAX_COLLECTED_TOOLS);
     }
 
-    private String initialize(String endpointUrl, Instant deadline, AuthHeader authHeader) {
+    public McpToolCallResponse callTool(
+            String endpointUrl,
+            McpEndpointAuth auth,
+            String remoteToolName,
+            JsonNode arguments,
+            int timeoutMs,
+            Runnable boundaryCheck
+    ) {
+        if (remoteToolName == null || remoteToolName.isBlank()) {
+            throw new BusinessException(
+                    ErrorCode.MCP_TOOL_EXECUTION_FAILED,
+                    "MCP remote tool name is invalid"
+            );
+        }
+        runBoundary(boundaryCheck);
+        if (timeoutMs <= 0) {
+            throw new McpToolTimeoutException("MCP tool call timed out");
+        }
+        Instant deadline = Instant.now().plusMillis(timeoutMs);
+        AuthHeader authHeader = resolveAuthHeader(auth, Mode.CALL);
+
+        String sessionId = initialize(endpointUrl, deadline, authHeader, Mode.CALL, boundaryCheck);
+        runBoundary(boundaryCheck);
+        sendInitialized(endpointUrl, deadline, authHeader, sessionId, Mode.CALL, boundaryCheck);
+        runBoundary(boundaryCheck);
+
         URI uri = validateEndpoint(endpointUrl);
-        HttpRequest request = buildRequest(uri, buildInitializeBody(), deadline, authHeader, null);
-        HttpResponse<InputStream> response = send(request);
+        HttpRequest request = buildRequest(
+                uri,
+                buildToolCallBody(remoteToolName, arguments),
+                deadline,
+                authHeader,
+                sessionId,
+                Mode.CALL,
+                boundaryCheck
+        );
+        HttpResponse<InputStream> response = send(request, deadline, Mode.CALL, boundaryCheck);
+        String contentType = response.headers().firstValue("Content-Type").orElse("");
+        byte[] body = readBounded(response.body(), boundaryCheck);
+        JsonNode node = parseResponse(body, contentType, "call-1");
+        return parseToolCallResult(node);
+    }
+
+    private String initialize(
+            String endpointUrl,
+            Instant deadline,
+            AuthHeader authHeader,
+            Mode mode,
+            Runnable boundaryCheck
+    ) {
+        URI uri = validateEndpoint(endpointUrl);
+        HttpRequest request = buildRequest(
+                uri,
+                buildInitializeBody(),
+                deadline,
+                authHeader,
+                null,
+                mode,
+                boundaryCheck
+        );
+        HttpResponse<InputStream> response = send(request, deadline, mode, boundaryCheck);
 
         String sessionId = response.headers()
                 .firstValue("Mcp-Session-Id")
                 .filter(value -> !value.isBlank())
                 .orElse(null);
         String contentType = response.headers().firstValue("Content-Type").orElse("");
-        byte[] body = readBounded(response.body());
+        byte[] body = readBounded(response.body(), boundaryCheck);
         JsonNode node = parseResponse(body, contentType, "init-1");
         requireInitializeResult(node);
         return sessionId;
@@ -97,14 +155,23 @@ public class StreamableHttpMcpClient {
             String endpointUrl,
             Instant deadline,
             AuthHeader authHeader,
-            String sessionId
+            String sessionId,
+            Mode mode,
+            Runnable boundaryCheck
     ) {
         URI uri = validateEndpoint(endpointUrl);
-        HttpRequest request =
-                buildRequest(uri, buildInitializedBody(), deadline, authHeader, sessionId);
-        HttpResponse<InputStream> response = send(request);
+        HttpRequest request = buildRequest(
+                uri,
+                buildInitializedBody(),
+                deadline,
+                authHeader,
+                sessionId,
+                mode,
+                boundaryCheck
+        );
+        HttpResponse<InputStream> response = send(request, deadline, mode, boundaryCheck);
         if (response.body() != null) {
-            readBounded(response.body());
+            readBounded(response.body(), boundaryCheck);
         }
     }
 
@@ -130,11 +197,13 @@ public class StreamableHttpMcpClient {
                     buildToolsListBody(page, cursor),
                     deadline,
                     authHeader,
-                    sessionId
+                    sessionId,
+                    Mode.LIST,
+                    null
             );
-            HttpResponse<InputStream> response = send(request);
+            HttpResponse<InputStream> response = send(request, deadline, Mode.LIST, null);
             String contentType = response.headers().firstValue("Content-Type").orElse("");
-            byte[] body = readBounded(response.body());
+            byte[] body = readBounded(response.body(), null);
             JsonNode node = parseResponse(body, contentType, "list-" + page);
             JsonNode result = requireResultObject(node);
             JsonNode toolsNode = result.get("tools");
@@ -173,9 +242,11 @@ public class StreamableHttpMcpClient {
             String body,
             Instant deadline,
             AuthHeader authHeader,
-            String sessionId
+            String sessionId,
+            Mode mode,
+            Runnable boundaryCheck
     ) {
-        Duration remaining = remaining(deadline);
+        Duration remaining = remaining(deadline, mode, boundaryCheck);
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                 .timeout(remaining)
                 .header("Content-Type", "application/json")
@@ -191,7 +262,12 @@ public class StreamableHttpMcpClient {
         return builder.build();
     }
 
-    private HttpResponse<InputStream> send(HttpRequest request) {
+    private HttpResponse<InputStream> send(
+            HttpRequest request,
+            Instant deadline,
+            Mode mode,
+            Runnable boundaryCheck
+    ) {
         try {
             HttpResponse<InputStream> response =
                     httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -206,29 +282,53 @@ public class StreamableHttpMcpClient {
             if (status == 401 || status == 403) {
                 closeQuietly(response.body());
                 throw new BusinessException(
-                        ErrorCode.MCP_SYNC_FAILED,
+                        mode == Mode.CALL ? ErrorCode.MCP_TOOL_EXECUTION_FAILED : ErrorCode.MCP_SYNC_FAILED,
                         "MCP server rejected authentication"
                 );
             }
             if (status < 200 || status >= 300) {
                 closeQuietly(response.body());
                 throw new BusinessException(
-                        ErrorCode.MCP_SYNC_FAILED,
+                        mode == Mode.CALL ? ErrorCode.MCP_TOOL_EXECUTION_FAILED : ErrorCode.MCP_SYNC_FAILED,
                         "MCP server returned HTTP " + status
                 );
             }
             return response;
         } catch (HttpTimeoutException exception) {
+            if (mode == Mode.CALL) {
+                runBoundary(boundaryCheck);
+                throw new McpToolTimeoutException("MCP tool call timed out");
+            }
             throw unreachable();
         } catch (IOException exception) {
+            if (mode == Mode.CALL) {
+                if (Thread.currentThread().isInterrupted()) {
+                    runBoundary(boundaryCheck);
+                    throw new BusinessException(
+                            ErrorCode.MCP_SERVER_UNREACHABLE,
+                            "MCP tool call was interrupted"
+                    );
+                }
+                throw new BusinessException(
+                        ErrorCode.MCP_SERVER_UNREACHABLE,
+                        "MCP server is unreachable"
+                );
+            }
             throw unreachable();
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            if (mode == Mode.CALL) {
+                runBoundary(boundaryCheck);
+                throw new BusinessException(
+                        ErrorCode.MCP_SERVER_UNREACHABLE,
+                        "MCP tool call was interrupted"
+                );
+            }
             throw new BusinessException(ErrorCode.MCP_SERVER_UNREACHABLE, "MCP sync was interrupted");
         }
     }
 
-    private byte[] readBounded(InputStream stream) {
+    private byte[] readBounded(InputStream stream, Runnable boundaryCheck) {
         if (stream == null) {
             throw protocol("MCP server returned an empty response");
         }
@@ -239,6 +339,9 @@ public class StreamableHttpMcpClient {
         try (InputStream input = stream) {
             int read;
             while ((read = input.read(chunk)) != -1) {
+                if (boundaryCheck != null) {
+                    boundaryCheck.run();
+                }
                 total += read;
                 if (total > limit) {
                     throw new BusinessException(
@@ -249,6 +352,10 @@ public class StreamableHttpMcpClient {
                 buffer.write(chunk, 0, read);
             }
         } catch (IOException exception) {
+            if (Thread.currentThread().isInterrupted()) {
+                Thread.currentThread().interrupt();
+                runBoundary(boundaryCheck);
+            }
             throw unreachable();
         }
         return buffer.toByteArray();
@@ -386,6 +493,43 @@ public class StreamableHttpMcpClient {
         }
     }
 
+    private static McpToolCallResponse parseToolCallResult(JsonNode node) {
+        requireJsonRpc(node);
+        JsonNode result = requireResultObject(node);
+
+        boolean isError = false;
+        JsonNode isErrorNode = result.get("isError");
+        if (isErrorNode != null && !isErrorNode.isNull()) {
+            if (!isErrorNode.isBoolean()) {
+                throw protocol("MCP tools/call isError must be a boolean");
+            }
+            isError = isErrorNode.booleanValue();
+        }
+
+        JsonNode content = result.get("content");
+        if (content != null && content.isNull()) {
+            content = null;
+        }
+        if (content != null && !content.isArray()) {
+            throw protocol("MCP tools/call content must be an array");
+        }
+
+        JsonNode structuredContent = result.get("structuredContent");
+        if (structuredContent != null && structuredContent.isNull()) {
+            structuredContent = null;
+        }
+        if (structuredContent != null && !structuredContent.isObject()) {
+            throw protocol("MCP tools/call structuredContent must be an object");
+        }
+
+        if (content == null && structuredContent == null) {
+            throw protocol(
+                    "MCP tools/call result must contain content or structuredContent"
+            );
+        }
+        return new McpToolCallResponse(isError, content, structuredContent);
+    }
+
     private static McpRemoteTool parseTool(JsonNode toolNode) {
         if (toolNode == null || !toolNode.isObject()) {
             throw protocol("MCP tool entry must be an object");
@@ -419,7 +563,7 @@ public class StreamableHttpMcpClient {
         return node != null && node.isBoolean() ? node.booleanValue() : defaultValue;
     }
 
-    private AuthHeader resolveAuthHeader(McpEndpointAuth auth) {
+    private AuthHeader resolveAuthHeader(McpEndpointAuth auth, Mode mode) {
         if (auth == null || auth.authType() == null) {
             return null;
         }
@@ -433,11 +577,11 @@ public class StreamableHttpMcpClient {
             case "API_KEY_HEADER" -> {
                 String headerName = auth.authHeaderName();
                 if (headerName == null || headerName.isBlank()) {
-                    throw invalidAuth();
+                    throw invalidAuth(mode);
                 }
                 yield new AuthHeader(headerName, secretResolver.resolveRequired(auth.secretRef()));
             }
-            default -> throw invalidAuth();
+            default -> throw invalidAuth(mode);
         };
     }
 
@@ -452,12 +596,22 @@ public class StreamableHttpMcpClient {
         return validated;
     }
 
-    private Duration remaining(Instant deadline) {
+    private Duration remaining(Instant deadline, Mode mode, Runnable boundaryCheck) {
         Duration remaining = Duration.between(Instant.now(), deadline);
         if (remaining.isNegative() || remaining.isZero()) {
+            if (mode == Mode.CALL) {
+                runBoundary(boundaryCheck);
+                throw new McpToolTimeoutException("MCP tool call timed out");
+            }
             throw unreachable();
         }
         return remaining;
+    }
+
+    private static void runBoundary(Runnable boundaryCheck) {
+        if (boundaryCheck != null) {
+            boundaryCheck.run();
+        }
     }
 
     private String buildInitializeBody() {
@@ -493,6 +647,17 @@ public class StreamableHttpMcpClient {
         return writeJson(root);
     }
 
+    private String buildToolCallBody(String remoteToolName, JsonNode arguments) {
+        ObjectNode root = objectMapper.createObjectNode();
+        root.put("jsonrpc", "2.0");
+        root.put("id", "call-1");
+        root.put("method", "tools/call");
+        ObjectNode params = root.putObject("params");
+        params.put("name", remoteToolName);
+        params.set("arguments", arguments == null ? objectMapper.createObjectNode() : arguments.deepCopy());
+        return writeJson(root);
+    }
+
     private String writeJson(JsonNode node) {
         try {
             return objectMapper.writeValueAsString(node);
@@ -511,7 +676,7 @@ public class StreamableHttpMcpClient {
         try {
             stream.close();
         } catch (IOException ignored) {
-            // A failed close must not mask the classified sync failure.
+            // A failed close must not mask the classified failure.
         }
     }
 
@@ -522,12 +687,20 @@ public class StreamableHttpMcpClient {
         );
     }
 
-    private static BusinessException invalidAuth() {
-        return new BusinessException(ErrorCode.MCP_SYNC_FAILED, "MCP auth configuration is invalid");
+    private static BusinessException invalidAuth(Mode mode) {
+        return new BusinessException(
+                mode == Mode.CALL ? ErrorCode.MCP_TOOL_EXECUTION_FAILED : ErrorCode.MCP_SYNC_FAILED,
+                "MCP auth configuration is invalid"
+        );
     }
 
     private static BusinessException protocol(String message) {
         return new BusinessException(ErrorCode.MCP_PROTOCOL_ERROR, message);
+    }
+
+    private enum Mode {
+        LIST,
+        CALL
     }
 
     private record AuthHeader(String name, String value) {

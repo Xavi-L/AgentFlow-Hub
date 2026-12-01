@@ -35,6 +35,7 @@ DEFAULT_FAULTS = {
     "includeUnsupportedTool": False,
     "omitTools": False,
     "isErrorTool": False,
+    "largeContentBytes": 0,
 }
 
 
@@ -313,6 +314,10 @@ def _call_tool(params, faults):
             "structuredContent": payload,
             "isError": True,
         }
+    large_content_bytes = int(faults.get("largeContentBytes") or 0)
+    if large_content_bytes > 0:
+        payload = dict(payload)
+        payload["diagnosticDump"] = "D" * large_content_bytes
     return {
         "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
         "structuredContent": payload,

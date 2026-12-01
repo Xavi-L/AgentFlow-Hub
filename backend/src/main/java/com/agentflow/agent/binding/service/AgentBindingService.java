@@ -111,7 +111,7 @@ public class AgentBindingService {
         requireVisibleAgent(currentUser, agentId, true);
         List<Long> requestedIds = normalize(request.toolIds(), MAX_TOOL_BINDINGS);
         if (!requestedIds.isEmpty()) {
-            List<Long> validIds = toolBindingMapper.selectBindableV01ToolIds(requestedIds);
+            List<Long> validIds = toolBindingMapper.selectBindableToolIds(requestedIds);
             requireSameIds(requestedIds, validIds, "Tool binding is invalid");
         }
         toolBindingMapper.deleteOwnedByAgent(agentId, currentUser.id());

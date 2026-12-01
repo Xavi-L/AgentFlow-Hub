@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.agentflow.common.error.BusinessException;
@@ -16,6 +18,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.net.URI;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
@@ -346,6 +349,640 @@ class StreamableHttpMcpClientTest {
         assertThat(recorder.requests).hasSize(2);
     }
 
+    @Test
+    void shouldCallToolWithJsonAndBearerAuth() {
+        McpProperties properties = properties();
+        properties.setSecrets(Map.of("token", "bearer-secret"));
+        McpSecretResolver secretResolver = new McpSecretResolver(properties, key -> null);
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of("mcp-session-id", "session-1")),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult(
+                                "call-1",
+                                "[{\"type\":\"text\",\"text\":\"ok\"}]",
+                                "{\"status\":\"HEALTHY\"}",
+                                false
+                        ),
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties, dnsReturning(PUBLIC), httpClient, secretResolver);
+
+        McpToolCallResponse response = client.callTool(
+                ENDPOINT,
+                new McpEndpointAuth("BEARER_TOKEN", null, "agentflow.mcp.secrets.token"),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        );
+
+        assertThat(response.isError()).isFalse();
+        assertThat(response.structuredContent().get("status").asText()).isEqualTo("HEALTHY");
+        assertThat(response.content()).hasSize(1);
+        assertThat(recorder.requests).hasSize(3);
+        assertThat(recorder.bodies.get(2))
+                .contains("\"method\":\"tools/call\"")
+                .contains("\"id\":\"call-1\"")
+                .contains("\"name\":\"payment_channel_status_query\"")
+                .contains("\"arguments\":{}");
+        for (HttpRequest request : recorder.requests) {
+            assertThat(request.headers().firstValue("Authorization"))
+                    .contains("Bearer bearer-secret");
+        }
+        assertThat(recorder.requests.get(1).headers().firstValue("Mcp-Session-Id"))
+                .contains("session-1");
+        assertThat(recorder.requests.get(2).headers().firstValue("Mcp-Session-Id"))
+                .contains("session-1");
+    }
+
+    @Test
+    void shouldCallToolWithApiKeyHeaderAuth() {
+        McpProperties properties = properties();
+        properties.setSecrets(Map.of("apiKey", "key-secret"));
+        McpSecretResolver secretResolver = new McpSecretResolver(properties, key -> null);
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult("call-1", null, "{\"ok\":true}", false),
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties, dnsReturning(PUBLIC), httpClient, secretResolver);
+
+        McpToolCallResponse response = client.callTool(
+                ENDPOINT,
+                new McpEndpointAuth("API_KEY_HEADER", "X-Api-Key", "agentflow.mcp.secrets.apiKey"),
+                "order_query",
+                new ObjectMapper().createObjectNode().put("orderNo", "o-1"),
+                5000,
+                null
+        );
+
+        assertThat(response.structuredContent().get("ok").asBoolean()).isTrue();
+        assertThat(recorder.bodies.get(2)).contains("\"orderNo\":\"o-1\"");
+        for (HttpRequest request : recorder.requests) {
+            assertThat(request.headers().firstValue("X-Api-Key")).contains("key-secret");
+            assertThat(request.headers().firstValue("Authorization")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldCallToolWithSseResponseMatchingCallId() {
+        String sse = "event: message\n"
+                + "data: " + toolCallResult("call-1", null, "{\"riskLevel\":\"HIGH\"}", false)
+                + "\n\n";
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> response(200, "text/event-stream", sse, Map.of())
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        McpToolCallResponse response = client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "merchant_risk_policy_query",
+                null,
+                5000,
+                null
+        );
+
+        assertThat(response.structuredContent().get("riskLevel").asText()).isEqualTo("HIGH");
+    }
+
+    @Test
+    void shouldParseToolCallIsError() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult("call-1", null, "{\"error\":\"boom\"}", true),
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        McpToolCallResponse response = client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        );
+
+        assertThat(response.isError()).isTrue();
+    }
+
+    @Test
+    void shouldRejectInvalidToolCallProtocol() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        "{\"id\":\"call-1\",\"result\":{\"content\":[]}}",
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertBusinessError(
+                () -> client.callTool(
+                        ENDPOINT,
+                        McpEndpointAuth.none(),
+                        "payment_channel_status_query",
+                        null,
+                        5000,
+                        null
+                ),
+                ErrorCode.MCP_PROTOCOL_ERROR
+        );
+    }
+
+    @Test
+    void shouldRejectToolCallRedirect() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> response(302, "text/plain", "", Map.of("location", "https://evil.example"))
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertBusinessError(
+                () -> client.callTool(
+                        ENDPOINT,
+                        McpEndpointAuth.none(),
+                        "payment_channel_status_query",
+                        null,
+                        5000,
+                        null
+                ),
+                ErrorCode.MCP_ENDPOINT_NOT_ALLOWED
+        );
+    }
+
+    @Test
+    void shouldRejectOversizedToolCallResponse() {
+        McpProperties properties = properties();
+        properties.setMaxResponseBytes(512);
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult("call-1", null, "{\"blob\":\"" + "x".repeat(1024) + "\"}", false),
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties, dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertBusinessError(
+                () -> client.callTool(
+                        ENDPOINT,
+                        McpEndpointAuth.none(),
+                        "payment_channel_status_query",
+                        null,
+                        5000,
+                        null
+                ),
+                ErrorCode.MCP_RESULT_TOO_LARGE
+        );
+    }
+
+    @Test
+    void shouldMapToolCallHttpTimeout() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> {
+                    throw new HttpTimeoutException("timeout");
+                }
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        )).isInstanceOf(McpToolTimeoutException.class)
+                .hasMessage("MCP tool call timed out");
+    }
+
+    @Test
+    void shouldMapToolCallUnauthorized() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> response(401, "text/plain", "denied", Map.of())
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        )).isInstanceOfSatisfying(BusinessException.class, exception -> {
+            assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MCP_TOOL_EXECUTION_FAILED);
+            assertThat(exception.getMessage()).isEqualTo("MCP server rejected authentication");
+        });
+    }
+
+    @Test
+    void shouldMapToolCallServerError() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> response(500, "text/plain", "boom", Map.of())
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        )).isInstanceOfSatisfying(BusinessException.class, exception -> {
+            assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MCP_TOOL_EXECUTION_FAILED);
+            assertThat(exception.getMessage()).isEqualTo("MCP server returned HTTP 500");
+        });
+    }
+
+    @Test
+    void shouldRevalidateEndpointBeforeToolCall() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult("call-1", null, "{\"ok\":true}", false),
+                        Map.of()
+                )
+        ));
+        DnsResolver dns = dnsSequence(
+                new InetAddress[] {PUBLIC},
+                new InetAddress[] {PUBLIC},
+                new InetAddress[] {PRIVATE}
+        );
+        StreamableHttpMcpClient client =
+                client(properties(), dns, httpClient, noneSecretResolver());
+
+        assertBusinessError(
+                () -> client.callTool(
+                        ENDPOINT,
+                        McpEndpointAuth.none(),
+                        "payment_channel_status_query",
+                        null,
+                        5000,
+                        null
+                ),
+                ErrorCode.MCP_ENDPOINT_NOT_ALLOWED
+        );
+        assertThat(recorder.requests).hasSize(2);
+        assertThat(recorder.bodies).noneMatch(body -> body.contains("\"tools/call\""));
+    }
+
+    @Test
+    void shouldAbortBeforeToolCallWhenBoundaryCheckFails() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult("call-1", null, "{\"ok\":true}", false),
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+        Runnable boundary = () -> {
+            if (recorder.requests.size() >= 2) {
+                throw new BoundaryAbortException();
+            }
+        };
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "payment_channel_status_query",
+                null,
+                5000,
+                boundary
+        )).isInstanceOf(BoundaryAbortException.class);
+        assertThat(recorder.requests).hasSize(2);
+        assertThat(recorder.bodies).noneMatch(body -> body.contains("\"tools/call\""));
+    }
+
+    @Test
+    void shouldRejectBlankRemoteToolNameWithoutRequests() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, request -> jsonResponse(INIT_RESULT, Map.of()));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "  ",
+                null,
+                5000,
+                null
+        )).isInstanceOfSatisfying(BusinessException.class, exception -> {
+            assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MCP_TOOL_EXECUTION_FAILED);
+            assertThat(exception.getMessage()).isEqualTo("MCP remote tool name is invalid");
+        });
+        assertThat(recorder.requests).isEmpty();
+    }
+
+    @Test
+    void shouldMapNonPositiveTimeoutToTimeout() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, request -> jsonResponse(INIT_RESULT, Map.of()));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "payment_channel_status_query",
+                null,
+                0,
+                null
+        )).isInstanceOf(McpToolTimeoutException.class);
+        assertThat(recorder.requests).isEmpty();
+    }
+
+    @Test
+    void shouldNotLeakEndpointOrSecretOnToolCallIOException() {
+        McpProperties properties = properties();
+        properties.setSecrets(Map.of("token", "super-secret"));
+        McpSecretResolver secretResolver = new McpSecretResolver(properties, key -> null);
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, request -> {
+            throw new IOException("super-secret " + ENDPOINT);
+        });
+        StreamableHttpMcpClient client =
+                client(properties, dnsReturning(PUBLIC), httpClient, secretResolver);
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                new McpEndpointAuth("BEARER_TOKEN", null, "agentflow.mcp.secrets.token"),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        )).isInstanceOfSatisfying(BusinessException.class, exception -> {
+            assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MCP_SERVER_UNREACHABLE);
+            assertThat(exception.getMessage())
+                    .doesNotContain("super-secret")
+                    .doesNotContain("mcp.example.com");
+        });
+    }
+
+    @Test
+    void shouldCallToolJsonHappyPathAndValidateEndpointPerRequest() throws Exception {
+        McpProperties properties = properties();
+        properties.setSecrets(Map.of("token", "bearer-secret"));
+        McpSecretResolver secretResolver = new McpSecretResolver(properties, key -> null);
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of("mcp-session-id", "session-1")),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult(
+                                "call-1",
+                                "[{\"type\":\"text\",\"text\":\"ok\"}]",
+                                "{\"status\":\"HEALTHY\"}",
+                                false
+                        ),
+                        Map.of()
+                )
+        ));
+        McpEndpointValidator validator = mock(McpEndpointValidator.class);
+        when(validator.validate(anyString())).thenAnswer(
+                invocation -> URI.create(invocation.getArgument(0))
+        );
+        StreamableHttpMcpClient client =
+                client(properties, validator, httpClient, secretResolver);
+
+        McpToolCallResponse response = client.callTool(
+                ENDPOINT,
+                new McpEndpointAuth("BEARER_TOKEN", null, "agentflow.mcp.secrets.token"),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        );
+
+        assertThat(response.isError()).isFalse();
+        assertThat(response.structuredContent().get("status").asText()).isEqualTo("HEALTHY");
+        assertThat(recorder.requests).hasSize(3);
+        assertThat(recorder.bodies.get(0)).contains("\"method\":\"initialize\"");
+        assertThat(recorder.bodies.get(1)).contains("\"method\":\"notifications/initialized\"");
+        assertThat(recorder.bodies.get(2))
+                .contains("\"method\":\"tools/call\"")
+                .contains("\"id\":\"call-1\"");
+        verify(validator, times(3)).validate(ENDPOINT);
+        for (HttpRequest request : recorder.requests) {
+            assertThat(request.headers().firstValue("Authorization"))
+                    .contains("Bearer bearer-secret");
+        }
+        assertThat(recorder.requests.get(1).headers().firstValue("Mcp-Session-Id"))
+                .contains("session-1");
+        assertThat(recorder.requests.get(2).headers().firstValue("Mcp-Session-Id"))
+                .contains("session-1");
+    }
+
+    @Test
+    void shouldCallToolJsonHappyPathWithApiKeyHeaderAndValidateEndpointPerRequest() throws Exception {
+        McpProperties properties = properties();
+        properties.setSecrets(Map.of("apiKey", "key-secret"));
+        McpSecretResolver secretResolver = new McpSecretResolver(properties, key -> null);
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of("mcp-session-id", "session-1")),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        toolCallResult("call-1", null, "{\"ok\":true}", false),
+                        Map.of()
+                )
+        ));
+        McpEndpointValidator validator = mock(McpEndpointValidator.class);
+        when(validator.validate(anyString())).thenAnswer(
+                invocation -> URI.create(invocation.getArgument(0))
+        );
+        StreamableHttpMcpClient client =
+                client(properties, validator, httpClient, secretResolver);
+
+        McpToolCallResponse response = client.callTool(
+                ENDPOINT,
+                new McpEndpointAuth("API_KEY_HEADER", "X-Api-Key", "agentflow.mcp.secrets.apiKey"),
+                "order_query",
+                null,
+                5000,
+                null
+        );
+
+        assertThat(response.structuredContent().get("ok").asBoolean()).isTrue();
+        assertThat(recorder.requests).hasSize(3);
+        verify(validator, times(3)).validate(ENDPOINT);
+        for (HttpRequest request : recorder.requests) {
+            assertThat(request.headers().firstValue("X-Api-Key")).contains("key-secret");
+            assertThat(request.headers().firstValue("Authorization")).isEmpty();
+        }
+        assertThat(recorder.requests.get(1).headers().firstValue("Mcp-Session-Id"))
+                .contains("session-1");
+        assertThat(recorder.requests.get(2).headers().firstValue("Mcp-Session-Id"))
+                .contains("session-1");
+    }
+
+    @Test
+    void shouldRejectToolCallResultWithoutContentAndStructuredContent() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        "{\"jsonrpc\":\"2.0\",\"id\":\"call-1\",\"result\":{\"isError\":false}}",
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertBusinessError(
+                () -> client.callTool(
+                        ENDPOINT,
+                        McpEndpointAuth.none(),
+                        "payment_channel_status_query",
+                        null,
+                        5000,
+                        null
+                ),
+                ErrorCode.MCP_PROTOCOL_ERROR
+        );
+    }
+
+    @Test
+    void shouldRejectToolCallResultWithNonBooleanIsError() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> jsonResponse(
+                        "{\"jsonrpc\":\"2.0\",\"id\":\"call-1\",\"result\":{"
+                                + "\"isError\":\"yes\",\"content\":[]}}",
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+
+        assertBusinessError(
+                () -> client.callTool(
+                        ENDPOINT,
+                        McpEndpointAuth.none(),
+                        "payment_channel_status_query",
+                        null,
+                        5000,
+                        null
+                ),
+                ErrorCode.MCP_PROTOCOL_ERROR
+        );
+    }
+
+    @Test
+    void shouldPreferBoundaryExceptionOverToolCallTimeout() {
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> {
+                    throw new HttpTimeoutException("timeout");
+                }
+        ));
+        StreamableHttpMcpClient client =
+                client(properties(), dnsReturning(PUBLIC), httpClient, noneSecretResolver());
+        Runnable boundary = () -> {
+            if (recorder.requests.size() >= 3) {
+                throw new BoundaryAbortException();
+            }
+        };
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                McpEndpointAuth.none(),
+                "payment_channel_status_query",
+                null,
+                5000,
+                boundary
+        )).isInstanceOf(BoundaryAbortException.class);
+    }
+
+    @Test
+    void shouldNotLeakEndpointAuthOrSecretOnToolCallFailure() {
+        McpProperties properties = properties();
+        properties.setSecrets(Map.of("apiKey", "super-secret-key"));
+        McpSecretResolver secretResolver = new McpSecretResolver(properties, key -> null);
+        CallRecorder recorder = new CallRecorder();
+        HttpClient httpClient = mockClient(recorder, sequence(
+                request -> jsonResponse(INIT_RESULT, Map.of()),
+                request -> response(202, null, "", Map.of()),
+                request -> response(
+                        500,
+                        "text/plain",
+                        "super-secret-key " + ENDPOINT,
+                        Map.of()
+                )
+        ));
+        StreamableHttpMcpClient client =
+                client(properties, dnsReturning(PUBLIC), httpClient, secretResolver);
+
+        assertThatThrownBy(() -> client.callTool(
+                ENDPOINT,
+                new McpEndpointAuth("API_KEY_HEADER", "X-Api-Key", "agentflow.mcp.secrets.apiKey"),
+                "payment_channel_status_query",
+                null,
+                5000,
+                null
+        )).isInstanceOfSatisfying(BusinessException.class, exception -> {
+            assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MCP_TOOL_EXECUTION_FAILED);
+            assertThat(exception.getMessage())
+                    .doesNotContain("super-secret-key")
+                    .doesNotContain("mcp.example.com")
+                    .doesNotContain("X-Api-Key");
+        });
+    }
+
     private static void assertFirstResponseFails(String body, ErrorCode expected) {
         CallRecorder recorder = new CallRecorder();
         HttpClient httpClient = mockClient(recorder, sequence(
@@ -369,6 +1006,21 @@ class StreamableHttpMcpClientTest {
         return new StreamableHttpMcpClient(
                 properties,
                 new McpEndpointValidator(properties, dnsResolver),
+                secretResolver,
+                new ObjectMapper(),
+                httpClient
+        );
+    }
+
+    private static StreamableHttpMcpClient client(
+            McpProperties properties,
+            McpEndpointValidator endpointValidator,
+            HttpClient httpClient,
+            McpSecretResolver secretResolver
+    ) {
+        return new StreamableHttpMcpClient(
+                properties,
+                endpointValidator,
                 secretResolver,
                 new ObjectMapper(),
                 httpClient
@@ -517,6 +1169,25 @@ class StreamableHttpMcpClientTest {
         return json.toString();
     }
 
+    private static String toolCallResult(
+            String id,
+            String contentJson,
+            String structuredJson,
+            boolean isError
+    ) {
+        StringBuilder json = new StringBuilder()
+                .append("{\"jsonrpc\":\"2.0\",\"id\":\"").append(id)
+                .append("\",\"result\":{\"isError\":").append(isError);
+        if (contentJson != null) {
+            json.append(",\"content\":").append(contentJson);
+        }
+        if (structuredJson != null) {
+            json.append(",\"structuredContent\":").append(structuredJson);
+        }
+        json.append("}}");
+        return json.toString();
+    }
+
     private static String tool(String name, boolean readOnly, boolean destructive) {
         return "{\"name\":\"" + name + "\","
                 + "\"title\":\"" + name + " title\","
@@ -549,5 +1220,8 @@ class StreamableHttpMcpClientTest {
     private static final class CallRecorder {
         private final List<HttpRequest> requests = new ArrayList<>();
         private final List<String> bodies = new ArrayList<>();
+    }
+
+    private static final class BoundaryAbortException extends RuntimeException {
     }
 }

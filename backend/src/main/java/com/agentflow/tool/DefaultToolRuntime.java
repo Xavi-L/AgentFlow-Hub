@@ -1,13 +1,17 @@
 package com.agentflow.tool;
 
 import com.agentflow.agent.snapshot.AgentTaskExecutionSnapshot.ToolSnapshot;
+import com.agentflow.agent.engine.TaskExecutionAbort;
 import com.agentflow.agent.engine.TaskExternalCallDeadline;
 import com.agentflow.agent.engine.TaskExecutionProperties;
 import com.agentflow.common.error.BusinessException;
 import com.agentflow.common.error.ErrorCode;
+import com.agentflow.tool.adapter.mcp.McpToolExecutor;
+import com.agentflow.tool.adapter.mcp.McpToolExecutor.McpExecutionTarget;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +24,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * Synchronous runtime established in V27: resolve a visible database definition, validate
- * arguments, write a durable lifecycle log, route through the explicit built-in allowlist and
- * standardize output. Persistent task calls enforce snapshot identity and a bounded wait;
- * standalone administrative calls retain their original synchronous behavior. No automatic retry.
+ * arguments, write a durable lifecycle log, route through the explicit built-in allowlist or the
+ * controlled MCP adapter and standardize output. Persistent task calls enforce snapshot identity
+ * and a bounded wait; standalone administrative calls retain their original synchronous behavior
+ * and never execute external MCP calls. No automatic retry.
  */
 @Service
 public class DefaultToolRuntime implements ToolRuntime {
@@ -30,7 +35,8 @@ public class DefaultToolRuntime implements ToolRuntime {
 
     private final ToolDefinitionService toolDefinitionService;
     private final ToolArgumentValidator toolArgumentValidator;
-    private final BuiltinToolExecutor builtinToolExecutor;
+    private final ToolExecutorRouter toolExecutorRouter;
+    private final McpToolExecutor mcpToolExecutor;
     private final ToolCallLogService toolCallLogService;
     private final Clock clock;
     private final TaskExternalCallDeadline externalCalls;
@@ -42,14 +48,24 @@ public class DefaultToolRuntime implements ToolRuntime {
             ToolCallLogService toolCallLogService,
             Clock clock
     ) {
-        this(toolDefinitionService, toolArgumentValidator, builtinToolExecutor, toolCallLogService, clock,
-                new TaskExternalCallDeadline(new TaskExecutionProperties()));
+        this(toolDefinitionService, toolArgumentValidator,
+                new ToolExecutorRouter(builtinToolExecutor, null), null,
+                toolCallLogService, clock, new TaskExternalCallDeadline(new TaskExecutionProperties()));
+    }
+
+    public DefaultToolRuntime(ToolDefinitionService toolDefinitionService,
+            ToolArgumentValidator toolArgumentValidator, BuiltinToolExecutor builtinToolExecutor,
+            ToolCallLogService toolCallLogService, Clock clock, TaskExternalCallDeadline externalCalls) {
+        this(toolDefinitionService, toolArgumentValidator,
+                new ToolExecutorRouter(builtinToolExecutor, null), null,
+                toolCallLogService, clock, externalCalls);
     }
 
     @Autowired
     public DefaultToolRuntime(ToolDefinitionService toolDefinitionService,
-            ToolArgumentValidator toolArgumentValidator, BuiltinToolExecutor builtinToolExecutor,
-            ToolCallLogService toolCallLogService, Clock clock, TaskExternalCallDeadline externalCalls) {
+            ToolArgumentValidator toolArgumentValidator, ToolExecutorRouter toolExecutorRouter,
+            McpToolExecutor mcpToolExecutor, ToolCallLogService toolCallLogService, Clock clock,
+            TaskExternalCallDeadline externalCalls) {
         this.externalCalls = Objects.requireNonNull(externalCalls);
         this.toolDefinitionService = Objects.requireNonNull(
                 toolDefinitionService,
@@ -59,10 +75,11 @@ public class DefaultToolRuntime implements ToolRuntime {
                 toolArgumentValidator,
                 "toolArgumentValidator must not be null"
         );
-        this.builtinToolExecutor = Objects.requireNonNull(
-                builtinToolExecutor,
-                "builtinToolExecutor must not be null"
+        this.toolExecutorRouter = Objects.requireNonNull(
+                toolExecutorRouter,
+                "toolExecutorRouter must not be null"
         );
+        this.mcpToolExecutor = mcpToolExecutor;
         this.toolCallLogService = Objects.requireNonNull(
                 toolCallLogService,
                 "toolCallLogService must not be null"
@@ -97,7 +114,7 @@ public class DefaultToolRuntime implements ToolRuntime {
                     "Tool is not uniquely present in the execution snapshot");
         }
         ToolDefinition current = toolDefinitionService.findActiveById(command.toolId()).orElse(null);
-        validateTaskTool(current, matches.getFirst());
+        resolveTaskTool(current, matches.getFirst());
         try {
             toolArgumentValidator.validate(matches.getFirst().inputSchema(), command.arguments());
         } catch (ToolArgumentValidationException ex) {
@@ -112,6 +129,20 @@ public class DefaultToolRuntime implements ToolRuntime {
 
         ToolDefinition tool = toolDefinitionService.findActiveById(command.toolId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.TOOL_NOT_FOUND));
+
+        if (!"BUILTIN".equals(tool.type())) {
+            ToolExecutionResult rejected = ToolExecutionResult.failure(
+                    tool.toolCode(),
+                    ErrorCode.COMMON_PARAM_INVALID.getCode(),
+                    "Standalone tool test only supports BUILTIN tools",
+                    elapsedMillis(startedNanos)
+            );
+            toolCallLogService.recordRejected(tool, command, rejected, startedAt);
+            throw new BusinessException(
+                    ErrorCode.COMMON_PARAM_INVALID,
+                    "Standalone tool test only supports BUILTIN tools"
+            );
+        }
 
         try {
             toolArgumentValidator.validate(tool.inputSchema(), command.arguments());
@@ -129,7 +160,7 @@ public class DefaultToolRuntime implements ToolRuntime {
         Long callId = toolCallLogService.recordRunning(tool, command, startedAt);
         BuiltinToolHandler.HandlerResult handlerResult;
         try {
-            handlerResult = builtinToolExecutor.execute(
+            handlerResult = toolExecutorRouter.execute(
                     tool,
                     command.arguments()
             );
@@ -183,11 +214,20 @@ public class DefaultToolRuntime implements ToolRuntime {
             throw failure;
         }
         ToolSnapshot frozen = matches.getFirst();
-        ToolDefinition executionTool = frozenDefinition(command.toolId(), frozen, current);
+        ToolDefinition executionTool = provisionalDefinition(command.toolId(), frozen, current);
+        McpExecutionTarget mcpTarget = null;
         try {
             checkTaskBoundary(command);
-            validateTaskTool(current, frozen);
-            toolArgumentValidator.validate(frozen.inputSchema(), command.arguments());
+            if ("MCP".equals(frozen.effectiveToolType())) {
+                mcpTarget = resolveMcpTarget(current, frozen);
+                executionTool = mcpFrozenDefinition(command.toolId(), frozen, current, mcpTarget);
+                toolArgumentValidator.validate(frozen.inputSchema(), command.arguments());
+            } else if ("BUILTIN".equals(frozen.effectiveToolType())) {
+                validateBuiltinTaskTool(current, frozen);
+                toolArgumentValidator.validate(frozen.inputSchema(), command.arguments());
+            } else {
+                throw taskFailure("TOOL_SNAPSHOT_MISMATCH", "Tool type is unsupported");
+            }
         } catch (ToolArgumentValidationException ex) {
             BusinessException failure = new BusinessException(ErrorCode.TOOL_ARGUMENT_INVALID);
             rejectTask(executionTool, command, failure, startedAt, startedNanos);
@@ -201,7 +241,7 @@ public class DefaultToolRuntime implements ToolRuntime {
         BuiltinToolHandler.HandlerResult handlerResult;
         try {
             checkTaskBoundary(command);
-            handlerResult = executeWithinTaskDeadline(command, executionTool);
+            handlerResult = executeWithinTaskDeadline(command, executionTool, mcpTarget);
             checkTaskBoundary(command);
         } catch (RuntimeException ex) {
             toolCallLogService.recordFailed(callId, failureResult(executionTool, ex, startedNanos));
@@ -215,11 +255,13 @@ public class DefaultToolRuntime implements ToolRuntime {
     }
 
     private BuiltinToolHandler.HandlerResult executeWithinTaskDeadline(
-            ToolExecutionCommand command, ToolDefinition tool
+            ToolExecutionCommand command, ToolDefinition tool, McpExecutionTarget mcpTarget
     ) {
         var toolDeadline = clock.instant().plusMillis(tool.timeoutMs());
         var deadline = toolDeadline.isBefore(command.taskScope().deadlineAt())
                 ? toolDeadline : command.taskScope().deadlineAt();
+        int remainingTimeoutMs = (int) Math.max(1L, Math.min(tool.timeoutMs(),
+                Duration.between(clock.instant(), deadline).toMillis()));
         return externalCalls.call(() -> {
             Thread worker = Thread.currentThread();
             String previousName = worker.getName();
@@ -227,8 +269,19 @@ public class DefaultToolRuntime implements ToolRuntime {
             try {
                 checkTaskBoundary(command);
                 try {
-                    return builtinToolExecutor.execute(tool, command.arguments());
+                    if (mcpTarget != null) {
+                        return toolExecutorRouter.executeMcp(tool, mcpTarget, command.arguments(),
+                                remainingTimeoutMs, () -> {
+                                    externalCalls.checkCurrentWorkBoundary();
+                                    checkTaskBoundary(command);
+                                });
+                    }
+                    return toolExecutorRouter.execute(tool, command.arguments());
                 } catch (BusinessException ex) {
+                    throw ex;
+                } catch (ToolTaskExecutionException ex) {
+                    throw ex;
+                } catch (TaskExecutionAbort ex) {
                     throw ex;
                 } catch (Exception ex) {
                     // Only safe identifiers are diagnostic; raw handler/provider responses are not logged.
@@ -251,7 +304,25 @@ public class DefaultToolRuntime implements ToolRuntime {
         }
     }
 
-    private static void validateTaskTool(ToolDefinition current, ToolSnapshot frozen) {
+    private McpExecutionTarget resolveMcpTarget(ToolDefinition current, ToolSnapshot frozen) {
+        if (current == null || !"ACTIVE".equals(current.status())) {
+            throw new BusinessException(ErrorCode.TOOL_NOT_FOUND);
+        }
+        if (mcpToolExecutor == null) {
+            throw new BusinessException(ErrorCode.TOOL_DEFINITION_CHANGED);
+        }
+        return mcpToolExecutor.validateAndResolveTarget(current, frozen);
+    }
+
+    private void resolveTaskTool(ToolDefinition current, ToolSnapshot frozen) {
+        if ("MCP".equals(frozen.effectiveToolType())) {
+            resolveMcpTarget(current, frozen);
+            return;
+        }
+        validateBuiltinTaskTool(current, frozen);
+    }
+
+    private static void validateBuiltinTaskTool(ToolDefinition current, ToolSnapshot frozen) {
         if (current == null || !"ACTIVE".equals(current.status())) {
             throw new BusinessException(ErrorCode.TOOL_NOT_FOUND);
         }
@@ -280,6 +351,15 @@ public class DefaultToolRuntime implements ToolRuntime {
             "payment_log_query", "paymentLogQueryTool"
     );
 
+    private static ToolDefinition provisionalDefinition(
+            Long toolId, ToolSnapshot frozen, ToolDefinition current
+    ) {
+        if ("MCP".equals(frozen.effectiveToolType())) {
+            return mcpFrozenDefinition(toolId, frozen, current, null);
+        }
+        return frozenDefinition(toolId, frozen, current);
+    }
+
     private static ToolDefinition frozenDefinition(Long toolId, ToolSnapshot frozen, ToolDefinition current) {
         var config = JsonNodeFactory.instance.objectNode();
         String handler = TASK_HANDLERS.get(frozen.toolCode());
@@ -293,6 +373,41 @@ public class DefaultToolRuntime implements ToolRuntime {
         return new ToolDefinition(toolId, frozen.toolCode(), frozen.name(), frozen.description(),
                 "BUILTIN", frozen.inputSchema(), JsonNodeFactory.instance.objectNode(), config,
                 timeoutMs, 0, false, "MEDIUM", "ACTIVE");
+    }
+
+    private static ToolDefinition mcpFrozenDefinition(
+            Long toolId, ToolSnapshot frozen, ToolDefinition current, McpExecutionTarget target
+    ) {
+        var config = JsonNodeFactory.instance.objectNode();
+        config.put("readonly", true);
+        config.put("implementationVersion", frozen.implementationVersion());
+        if (frozen.mcpServerId() != null) {
+            config.put("mcpServerId", frozen.mcpServerId());
+        }
+        if (frozen.mcpServerCode() != null) {
+            config.put("mcpServerCode", frozen.mcpServerCode());
+        }
+        int timeoutMs;
+        if (target != null) {
+            timeoutMs = target.effectiveToolAndServerTimeoutMs();
+        } else {
+            timeoutMs = frozen.timeoutMs();
+            if (current != null) {
+                timeoutMs = Math.min(timeoutMs, current.timeoutMs());
+            }
+        }
+        Long mcpServerId = null;
+        if (frozen.mcpServerId() != null) {
+            try {
+                mcpServerId = Long.valueOf(frozen.mcpServerId());
+            } catch (NumberFormatException ignored) {
+                // Defensive: validated MCP snapshots always carry a positive numeric id.
+            }
+        }
+        return new ToolDefinition(toolId, frozen.toolCode(), frozen.name(), frozen.description(),
+                "MCP", frozen.inputSchema(), JsonNodeFactory.instance.objectNode(), config,
+                timeoutMs, 0, false, "MEDIUM", "ACTIVE",
+                mcpServerId, frozen.mcpServerCode(), null);
     }
 
     private void rejectTask(ToolDefinition tool, ToolExecutionCommand command, RuntimeException failure,

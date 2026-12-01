@@ -224,6 +224,117 @@ class PublicTaskTraceProjectorTest {
         assertThat(answer.toString()).isEqualTo(String.join("", chunks));
     }
 
+    @Test
+    void shouldPreserveMcpMetadataWhileStrippingEndpointAndSecretFromExecutionSnapshot() {
+        JsonNode projected = traces.executionSnapshot("""
+                {"snapshotVersion":"agent-task-snapshot-v2","tools":[{
+                  "toolId":5001,"toolCode":"mcp__v10a-demo__payment_channel_status_query",
+                  "name":"Payment","description":"Query payment channel","inputSchema":{"type":"object"},
+                  "inputSchemaHash":"hash","implementationVersion":"mcp-v1-abc","timeoutMs":5000,
+                  "toolType":"MCP","mcpServerId":9001,"mcpServerCode":"v10a-demo",
+                  "endpointUrl":"https://internal.example/mcp","secretRef":"private-secret",
+                  "authType":"BEARER_TOKEN","authHeaderName":"Authorization",
+                  "config":{"endpoint":"https://private"}}]}
+                """);
+        JsonNode tool = projected.path("tools").get(0);
+        assertThat(tool.path("toolType").asText()).isEqualTo("MCP");
+        assertThat(tool.path("mcpServerId").isTextual()).isTrue();
+        assertThat(tool.path("mcpServerId").asText()).isEqualTo("9001");
+        assertThat(tool.path("mcpServerCode").asText()).isEqualTo("v10a-demo");
+        assertThat(tool.has("endpointUrl")).isFalse();
+        assertThat(tool.has("secretRef")).isFalse();
+        assertThat(tool.has("authType")).isFalse();
+        assertThat(tool.has("authHeaderName")).isFalse();
+        assertThat(tool.has("config")).isFalse();
+        assertThat(projected.toString()).doesNotContain("private-secret", "internal.example", "Authorization");
+    }
+
+    @Test
+    void shouldAnnotateMcpAndBuiltinToolCallsFromTheProjectedSnapshot() {
+        JsonNode projected = traces.executionSnapshot("""
+                {"snapshotVersion":"agent-task-snapshot-v2","tools":[
+                  {"toolId":5001,"toolCode":"mcp__v10a-demo__payment_channel_status_query",
+                   "toolType":"MCP","mcpServerCode":"v10a-demo"},
+                  {"toolId":270000000000000001,"toolCode":"order_query","toolType":"BUILTIN"}]}
+                """);
+        var result = traces.steps(new TaskTraceView(91, "RUNNING", List.of(stepWithToolCalls(
+                toolCall(1L, 5001L, "mcp__v10a-demo__payment_channel_status_query"),
+                toolCall(2L, 270000000000000001L, "order_query")))), projected);
+
+        var calls = result.getFirst().toolCalls();
+        assertThat(calls.get(0).toolType()).isEqualTo("MCP");
+        assertThat(calls.get(0).mcpServerCode()).isEqualTo("v10a-demo");
+        assertThat(calls.get(1).toolType()).isEqualTo("BUILTIN");
+        assertThat(calls.get(1).mcpServerCode()).isNull();
+    }
+
+    @Test
+    void shouldDefaultLegacySnapshotsToBuiltinAndKeepLegacyExecutionSnapshotUnchanged() {
+        String legacySerialized = """
+                {"snapshotVersion":"agent-task-snapshot-v2","tools":[
+                  {"toolId":270000000000000001,"toolCode":"order_query"}]}
+                """;
+        JsonNode legacySnapshot = traces.executionSnapshot(legacySerialized);
+        assertThat(legacySnapshot.path("tools").get(0).has("toolType")).isFalse();
+        assertThat(legacySnapshot.path("tools").get(0).has("mcpServerCode")).isFalse();
+
+        var v2Result = traces.steps(new TaskTraceView(91, "RUNNING", List.of(stepWithToolCalls(
+                toolCall(3L, 270000000000000001L, "order_query")))), legacySnapshot);
+        var v2Call = v2Result.getFirst().toolCalls().getFirst();
+        assertThat(v2Call.toolType()).isEqualTo("BUILTIN");
+        assertThat(v2Call.mcpServerCode()).isNull();
+
+        JsonNode v1Snapshot = traces.executionSnapshot("{\"snapshotVersion\":\"agent-task-snapshot-v1\"}");
+        var v1Result = traces.steps(new TaskTraceView(91, "RUNNING", List.of(stepWithToolCalls(
+                toolCall(4L, 270000000000000001L, "order_query")))), v1Snapshot);
+        var v1Call = v1Result.getFirst().toolCalls().getFirst();
+        assertThat(v1Call.toolType()).isEqualTo("BUILTIN");
+        assertThat(v1Call.mcpServerCode()).isNull();
+    }
+
+    @Test
+    void shouldRedactEndpointSecretAndAuthHeaderInPayloadProjectorAndSanitizer() throws Exception {
+        JsonNode payload = payloads.parse("""
+                {"endpointUrl":"https://internal.example/mcp","secretRef":"private-secret",
+                 "authHeaderName":"Authorization","config":{"endpoint":"https://private"},
+                 "toolType":"MCP","mcpServerCode":"v10a-demo"}
+                """);
+        assertThat(payload.path("endpointUrl").asText()).isEqualTo("[REDACTED]");
+        assertThat(payload.path("secretRef").asText()).isEqualTo("[REDACTED]");
+        assertThat(payload.path("authHeaderName").asText()).isEqualTo("[REDACTED]");
+        assertThat(payload.path("config").path("endpoint").asText()).isEqualTo("[REDACTED]");
+        assertThat(payload.path("toolType").asText()).isEqualTo("MCP");
+        assertThat(payload.path("mcpServerCode").asText()).isEqualTo("v10a-demo");
+        assertThat(payload.toString()).doesNotContain("private-secret", "internal.example", "Authorization");
+
+        TracePayloadSanitizer sanitizer = new TracePayloadSanitizer(objectMapper, new TracePayloadProperties());
+        JsonNode sanitized = sanitizer.sanitizeLargeObject(objectMapper.readTree("""
+                {"endpointUrl":"https://internal.example/mcp","secretRef":"private-secret",
+                 "authHeaderName":"Authorization","config":{"endpoint":"https://private"},
+                 "toolType":"MCP","mcpServerCode":"v10a-demo"}
+                """), "tool-config");
+        assertThat(sanitized.path("endpointUrl").asText()).isEqualTo("[REDACTED]");
+        assertThat(sanitized.path("secretRef").asText()).isEqualTo("[REDACTED]");
+        assertThat(sanitized.path("authHeaderName").asText()).isEqualTo("[REDACTED]");
+        assertThat(sanitized.path("config").path("endpoint").asText()).isEqualTo("[REDACTED]");
+        assertThat(sanitized.path("toolType").asText()).isEqualTo("MCP");
+        assertThat(sanitized.path("mcpServerCode").asText()).isEqualTo("v10a-demo");
+    }
+
+    private TaskTraceView.ToolCall toolCall(long id, long toolId, String toolCode) {
+        OffsetDateTime now = OffsetDateTime.now();
+        return new TaskTraceView.ToolCall(id, toolId, toolCode, toolCode,
+                objectMapper.createObjectNode(), objectMapper.createObjectNode(),
+                "SUCCESS", 0, 5, null, null, now, now, now);
+    }
+
+    private TaskTraceView.Step stepWithToolCalls(TaskTraceView.ToolCall... calls) {
+        OffsetDateTime now = OffsetDateTime.now();
+        return new TaskTraceView.Step(102L, 0, "TOOL_CALL", "SUCCESS", "Tool",
+                objectMapper.createObjectNode(), null, null, now, now, 5L, now,
+                List.of(), List.of(), List.of(calls));
+    }
+
     private JsonNode projectRequest(ObjectNode request, String callType) {
         var call = new TaskTraceView.LlmCall(101L, callType, "openai-compatible", "model", "model",
                 request, "answer", "stop", "provider-id", 5, 3, 8, "EXACT", 2,

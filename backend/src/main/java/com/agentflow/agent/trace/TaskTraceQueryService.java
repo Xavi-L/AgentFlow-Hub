@@ -99,10 +99,11 @@ public class TaskTraceQueryService {
     PublicTaskTraceResponse projectPublicTrace(AgentTask task) {
         long taskId = task.getId();
         TaskTraceView trace = aggregateTrace(task);
+        JsonNode projectedSnapshot = publicProjector.executionSnapshot(task.getExecutionSnapshot());
         return new PublicTaskTraceResponse(
                 taskResponseMapper.toResponse(task),
-                publicProjector.executionSnapshot(task.getExecutionSnapshot()),
-                publicProjector.steps(trace),
+                projectedSnapshot,
+                publicProjector.steps(trace, projectedSnapshot),
                 eventMapper.selectByTaskIdAfterSequence(taskId, 0).stream().map(eventProjector::toResponse).toList()
         );
     }

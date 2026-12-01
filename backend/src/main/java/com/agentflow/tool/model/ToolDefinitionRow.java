@@ -15,6 +15,9 @@ public class ToolDefinitionRow {
     private Boolean requiresConfirmation;
     private String permissionLevel;
     private String status;
+    private Long mcpServerId;
+    private String mcpServerCode;
+    private String mcpServerName;
 
     public Long getId() {
         return id;
@@ -118,5 +121,29 @@ public class ToolDefinitionRow {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Long getMcpServerId() {
+        return mcpServerId;
+    }
+
+    public void setMcpServerId(Long mcpServerId) {
+        this.mcpServerId = mcpServerId;
+    }
+
+    public String getMcpServerCode() {
+        return mcpServerCode;
+    }
+
+    public void setMcpServerCode(String mcpServerCode) {
+        this.mcpServerCode = mcpServerCode;
+    }
+
+    public String getMcpServerName() {
+        return mcpServerName;
+    }
+
+    public void setMcpServerName(String mcpServerName) {
+        this.mcpServerName = mcpServerName;
     }
 }

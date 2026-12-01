@@ -413,18 +413,43 @@ class V10AMcpServerPostgresIntegrationTest {
         assertThat(sseSync.path("syncStatus").asText()).isEqualTo("SUCCESS");
         assertThat(sseSync.path("unchangedCount").asInt()).isEqualTo(2);
 
+        // Before enabling, both MCP tools stay DISABLED so only BUILTIN tools are visible and no
+        // MCP tool can be bound to the Agent.
+        JsonNode disabledTools = data(get(userToken, "/api/v1/tools"), 200);
+        assertThat(disabledTools.isArray()).isTrue();
+        for (JsonNode tool : disabledTools) {
+            assertThat(tool.path("type").asText()).isEqualTo("BUILTIN");
+            assertThat(tool.path("toolCode").asText()).doesNotStartWith("mcp__");
+        }
+        error(put(userToken, "/api/v1/agents/" + AGENT_ID + "/tools",
+                Map.of("toolIds", List.of(String.valueOf(paymentId)))), 409, "AGENT_BINDING_INVALID");
+
+        // Enabling paymentId lifts only that read-only MCP tool into the public projection and
+        // makes it bindable; merchantId remains DISABLED.
         JsonNode enabled = data(post(adminToken, "/api/v1/tools/" + paymentId + "/enable", Map.of()), 200);
         assertThat(enabled.path("status").asText()).isEqualTo("ACTIVE");
 
         JsonNode tools = data(get(userToken, "/api/v1/tools"), 200);
         assertThat(tools.isArray()).isTrue();
+        JsonNode payment = null;
         for (JsonNode tool : tools) {
-            assertThat(tool.path("type").asText()).isEqualTo("BUILTIN");
-            assertThat(tool.path("toolCode").asText()).doesNotStartWith("mcp__");
+            if (String.valueOf(paymentId).equals(tool.path("id").asText())) {
+                payment = tool;
+            }
+            assertThat(tool.path("toolCode").asText())
+                    .isNotEqualTo("mcp__v10a-demo__merchant_risk_policy_query");
         }
+        assertThat(payment).isNotNull();
+        assertThat(payment.path("type").asText()).isEqualTo("MCP");
+        assertThat(payment.path("mcpServerCode").asText()).isEqualTo("v10a-demo");
+        assertThat(payment.path("readonly").asBoolean()).isTrue();
+        assertThat(payment.path("config").isMissingNode()).isTrue();
+        assertThat(payment.toString()).doesNotContain(SECRET, endpoint());
 
         error(put(userToken, "/api/v1/agents/" + AGENT_ID + "/tools",
-                Map.of("toolIds", List.of(String.valueOf(paymentId)))), 409, "AGENT_BINDING_INVALID");
+                Map.of("toolIds", List.of(String.valueOf(merchantId)))), 409, "AGENT_BINDING_INVALID");
+        assertThat(data(put(userToken, "/api/v1/agents/" + AGENT_ID + "/tools",
+                Map.of("toolIds", List.of(String.valueOf(paymentId)))), 200).path("toolIds").isArray()).isTrue();
     }
 
     @Test

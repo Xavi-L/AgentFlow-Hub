@@ -48,18 +48,46 @@ class AgentBindingMapperTest {
     }
 
     @Test
-    void shouldAllowOnlyTheTwoV01BuiltinTools() {
+    void shouldAllowTheTwoV01BuiltinToolsAndEligibleReadOnlyMcpTools() {
         MybatisConfiguration configuration = configuration(AgentToolBindingMapper.class);
         BoundSql sql = configuration.getMappedStatement(
-                AgentToolBindingMapper.class.getName() + ".selectBindableV01ToolIds"
+                AgentToolBindingMapper.class.getName() + ".selectBindableToolIds"
         ).getBoundSql(Map.of("toolIds", List.of(270000000000000001L, 290000000000000001L)));
 
         assertThat(sql.getSql()).contains(
-                "FROM tool_definition",
-                "tool_code IN ('order_query', 'payment_log_query')",
-                "type = 'BUILTIN'",
-                "status = 'ACTIVE'",
-                "deleted_at IS NULL"
+                "FROM tool_definition td",
+                "LEFT JOIN mcp_server ms",
+                "td.tool_code IN ('order_query', 'payment_log_query')",
+                "td.type = 'BUILTIN'",
+                "td.type = 'MCP'",
+                "td.retry_count = 0",
+                "td.requires_confirmation = FALSE",
+                "schemaDrifted",
+                "remoteMissing",
+                "ms.status = 'ACTIVE'",
+                "ms.transport_type = 'STREAMABLE_HTTP'",
+                "td.status = 'ACTIVE'",
+                "td.deleted_at IS NULL"
+        );
+    }
+
+    @Test
+    void shouldSelectSnapshotToolsWithServerTimeoutAndAuditColumns() {
+        MybatisConfiguration configuration = configuration(AgentToolBindingMapper.class);
+        BoundSql sql = configuration.getMappedStatement(
+                AgentToolBindingMapper.class.getName() + ".selectSnapshotTools"
+        ).getBoundSql(Map.of("agentId", 301L, "userId", 101L));
+
+        assertThat(sql.getSql()).contains(
+                "td.type",
+                "td.mcp_server_id",
+                "ms.server_code AS mcp_server_code",
+                "ms.timeout_ms AS mcp_server_timeout_ms",
+                "td.retry_count",
+                "td.requires_confirmation",
+                "LEFT JOIN mcp_server ms",
+                "td.type = 'MCP'",
+                "ms.transport_type = 'STREAMABLE_HTTP'"
         );
     }
 

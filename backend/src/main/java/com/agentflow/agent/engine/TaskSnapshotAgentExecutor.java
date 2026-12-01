@@ -499,6 +499,27 @@ public final class TaskSnapshotAgentExecutor {
             if (!codes.add(tool.toolCode()) || !ids.add(tool.toolId())) {
                 throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen task tools are ambiguous");
             }
+            String toolType = tool.effectiveToolType();
+            if (!"BUILTIN".equals(toolType) && !"MCP".equals(toolType)) {
+                throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen task tool type is unsupported");
+            }
+            if ("MCP".equals(toolType)) {
+                long serverId;
+                try {
+                    serverId = Long.parseLong(tool.mcpServerId());
+                } catch (NumberFormatException | NullPointerException ex) {
+                    throw new TaskExecutionAbort(
+                            "AGENT_INVALID_SNAPSHOT",
+                            "Frozen task MCP tool identity is unsupported"
+                    );
+                }
+                if (serverId <= 0 || tool.mcpServerCode() == null || tool.mcpServerCode().isBlank()) {
+                    throw new TaskExecutionAbort(
+                            "AGENT_INVALID_SNAPSHOT",
+                            "Frozen task MCP tool identity is unsupported"
+                    );
+                }
+            }
         }
     }
 

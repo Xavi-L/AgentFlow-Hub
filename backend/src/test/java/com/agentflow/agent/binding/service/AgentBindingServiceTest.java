@@ -138,7 +138,7 @@ class AgentBindingServiceTest {
 
         assertThat(response.toolIds()).isEmpty();
         verify(toolBindingMapper).deleteOwnedByAgent(301L, 101L);
-        verify(toolBindingMapper, never()).selectBindableV01ToolIds(any());
+        verify(toolBindingMapper, never()).selectBindableToolIds(any());
         verify(toolBindingMapper, never()).insert(any(AgentToolBinding.class));
     }
 
@@ -147,7 +147,7 @@ class AgentBindingServiceTest {
         long orderQuery = 270000000000000001L;
         long reportGenerate = 290000000000000001L;
         when(agentAppMapper.selectVisibleOwnedByIdForUpdate(301L, 101L)).thenReturn(agent());
-        when(toolBindingMapper.selectBindableV01ToolIds(List.of(orderQuery, reportGenerate)))
+        when(toolBindingMapper.selectBindableToolIds(List.of(orderQuery, reportGenerate)))
                 .thenReturn(List.of(orderQuery));
 
         assertThatThrownBy(() -> service.replaceToolBindings(
@@ -167,7 +167,7 @@ class AgentBindingServiceTest {
         long orderQuery = 270000000000000001L;
         long paymentLogQuery = 280000000000000001L;
         when(agentAppMapper.selectVisibleOwnedByIdForUpdate(301L, 101L)).thenReturn(agent());
-        when(toolBindingMapper.selectBindableV01ToolIds(List.of(paymentLogQuery, orderQuery)))
+        when(toolBindingMapper.selectBindableToolIds(List.of(paymentLogQuery, orderQuery)))
                 .thenReturn(List.of(orderQuery, paymentLogQuery));
         when(toolBindingMapper.insert(any(AgentToolBinding.class))).thenReturn(1);
 
@@ -185,6 +185,47 @@ class AgentBindingServiceTest {
         verify(toolBindingMapper, org.mockito.Mockito.times(2)).insert(captor.capture());
         assertThat(captor.getAllValues()).extracting(AgentToolBinding::getEnabled).containsOnly(true);
         assertThat(captor.getAllValues()).extracting(AgentToolBinding::getPriority).containsExactly(0, 1);
+    }
+
+    @Test
+    void shouldBindAnApprovedReadOnlyMcpTool() {
+        long orderQuery = 270000000000000001L;
+        long mcpTool = 5001L;
+        when(agentAppMapper.selectVisibleOwnedByIdForUpdate(301L, 101L)).thenReturn(agent());
+        when(toolBindingMapper.selectBindableToolIds(List.of(orderQuery, mcpTool)))
+                .thenReturn(List.of(orderQuery, mcpTool));
+        when(toolBindingMapper.insert(any(AgentToolBinding.class))).thenReturn(1);
+
+        var response = service.replaceToolBindings(
+                user(),
+                301L,
+                new ReplaceAgentToolBindingsRequest(List.of(orderQuery, mcpTool))
+        );
+
+        assertThat(response.toolIds()).containsExactly(
+                String.valueOf(orderQuery),
+                String.valueOf(mcpTool)
+        );
+        verify(toolBindingMapper).deleteOwnedByAgent(301L, 101L);
+        verify(toolBindingMapper, org.mockito.Mockito.times(2)).insert(any(AgentToolBinding.class));
+    }
+
+    @Test
+    void shouldRejectDisabledDriftedMissingOrInactiveServerMcpToolsBeforeMutation() {
+        long mcpTool = 5001L;
+        when(agentAppMapper.selectVisibleOwnedByIdForUpdate(301L, 101L)).thenReturn(agent());
+        when(toolBindingMapper.selectBindableToolIds(List.of(mcpTool))).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.replaceToolBindings(
+                user(),
+                301L,
+                new ReplaceAgentToolBindingsRequest(List.of(mcpTool))
+        )).isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.AGENT_BINDING_INVALID));
+
+        verify(toolBindingMapper, never()).deleteOwnedByAgent(any(), any());
+        verify(toolBindingMapper, never()).insert(any(AgentToolBinding.class));
     }
 
     @Test

@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Result;
 import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
 
-/** Owner-scoped persistence and safe V0.1 snapshot reads for Agent tool bindings. */
+/** Owner-scoped persistence and safe snapshot reads for Agent tool bindings. */
 @Mapper
 public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
 
@@ -23,16 +23,50 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
             @Result(property = "toolCode", column = "tool_code"),
             @Result(property = "inputSchemaJson", column = "input_schema_json"),
             @Result(property = "configJson", column = "config_json"),
-            @Result(property = "timeoutMs", column = "timeout_ms")
+            @Result(property = "timeoutMs", column = "timeout_ms"),
+            @Result(property = "type", column = "type"),
+            @Result(property = "mcpServerId", column = "mcp_server_id"),
+            @Result(property = "mcpServerCode", column = "mcp_server_code"),
+            @Result(property = "mcpServerTimeoutMs", column = "mcp_server_timeout_ms"),
+            @Result(property = "retryCount", column = "retry_count"),
+            @Result(property = "requiresConfirmation", column = "requires_confirmation")
     })
     @Select("""
             <script>
-            SELECT id AS tool_id,tool_code,name,description,input_schema::text AS input_schema_json,
-                   config::text AS config_json,timeout_ms
-            FROM tool_definition WHERE id IN
+            SELECT td.id AS tool_id,
+                   td.tool_code,
+                   td.name,
+                   td.description,
+                   td.input_schema::text AS input_schema_json,
+                   td.config::text AS config_json,
+                   td.timeout_ms,
+                   td.type,
+                   td.mcp_server_id,
+                   ms.server_code AS mcp_server_code,
+                   ms.timeout_ms AS mcp_server_timeout_ms,
+                   td.retry_count,
+                   td.requires_confirmation
+            FROM tool_definition td
+            LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL
+            WHERE td.id IN
             <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-            AND tool_code IN ('order_query','payment_log_query') AND type='BUILTIN' AND status='ACTIVE' AND deleted_at IS NULL
-            ORDER BY id
+              AND td.status = 'ACTIVE'
+              AND td.deleted_at IS NULL
+              AND (
+                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query'))
+                OR (
+                  td.type = 'MCP'
+                  AND td.retry_count = 0
+                  AND td.requires_confirmation = FALSE
+                  AND COALESCE((td.config ->> 'readonly')::boolean, false) = TRUE
+                  AND COALESCE((td.config ->> 'schemaDrifted')::boolean, false) = FALSE
+                  AND COALESCE((td.config ->> 'remoteMissing')::boolean, false) = FALSE
+                  AND ms.id IS NOT NULL
+                  AND ms.status = 'ACTIVE'
+                  AND ms.transport_type = 'STREAMABLE_HTTP'
+                )
+              )
+            ORDER BY td.id
             </script>
             """)
     List<BoundToolDefinitionRow> selectSelectedSnapshotTools(@Param("ids") List<Long> ids);
@@ -52,20 +86,33 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
 
     @Select("""
             <script>
-            SELECT id
-            FROM tool_definition
-            WHERE id IN
+            SELECT td.id
+            FROM tool_definition td
+            LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL
+            WHERE td.id IN
               <foreach collection="toolIds" item="toolId" open="(" separator="," close=")">
                 #{toolId}
               </foreach>
-              AND tool_code IN ('order_query', 'payment_log_query')
-              AND type = 'BUILTIN'
-              AND status = 'ACTIVE'
-              AND deleted_at IS NULL
-            ORDER BY id ASC
+              AND td.status = 'ACTIVE'
+              AND td.deleted_at IS NULL
+              AND (
+                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query'))
+                OR (
+                  td.type = 'MCP'
+                  AND td.retry_count = 0
+                  AND td.requires_confirmation = FALSE
+                  AND COALESCE((td.config ->> 'readonly')::boolean, false) = TRUE
+                  AND COALESCE((td.config ->> 'schemaDrifted')::boolean, false) = FALSE
+                  AND COALESCE((td.config ->> 'remoteMissing')::boolean, false) = FALSE
+                  AND ms.id IS NOT NULL
+                  AND ms.status = 'ACTIVE'
+                  AND ms.transport_type = 'STREAMABLE_HTTP'
+                )
+              )
+            ORDER BY td.id ASC
             </script>
             """)
-    List<Long> selectBindableV01ToolIds(@Param("toolIds") List<Long> toolIds);
+    List<Long> selectBindableToolIds(@Param("toolIds") List<Long> toolIds);
 
     @Delete("""
             DELETE FROM agent_tool_binding
@@ -82,7 +129,13 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
             @Result(property = "toolCode", column = "tool_code"),
             @Result(property = "inputSchemaJson", column = "input_schema_json"),
             @Result(property = "configJson", column = "config_json"),
-            @Result(property = "timeoutMs", column = "timeout_ms")
+            @Result(property = "timeoutMs", column = "timeout_ms"),
+            @Result(property = "type", column = "type"),
+            @Result(property = "mcpServerId", column = "mcp_server_id"),
+            @Result(property = "mcpServerCode", column = "mcp_server_code"),
+            @Result(property = "mcpServerTimeoutMs", column = "mcp_server_timeout_ms"),
+            @Result(property = "retryCount", column = "retry_count"),
+            @Result(property = "requiresConfirmation", column = "requires_confirmation")
     })
     @Select("""
             SELECT td.id AS tool_id,
@@ -91,17 +144,36 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
                    td.description,
                    td.input_schema::text AS input_schema_json,
                    td.config::text AS config_json,
-                   td.timeout_ms
+                   td.timeout_ms,
+                   td.type,
+                   td.mcp_server_id,
+                   ms.server_code AS mcp_server_code,
+                   ms.timeout_ms AS mcp_server_timeout_ms,
+                   td.retry_count,
+                   td.requires_confirmation
             FROM agent_tool_binding atb
             JOIN tool_definition td
               ON td.id = atb.tool_id
-             AND td.tool_code IN ('order_query', 'payment_log_query')
-             AND td.type = 'BUILTIN'
              AND td.status = 'ACTIVE'
              AND td.deleted_at IS NULL
+            LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL
             WHERE atb.agent_id = #{agentId}
               AND atb.user_id = #{userId}
               AND atb.enabled = TRUE
+              AND (
+                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query'))
+                OR (
+                  td.type = 'MCP'
+                  AND td.retry_count = 0
+                  AND td.requires_confirmation = FALSE
+                  AND COALESCE((td.config ->> 'readonly')::boolean, false) = TRUE
+                  AND COALESCE((td.config ->> 'schemaDrifted')::boolean, false) = FALSE
+                  AND COALESCE((td.config ->> 'remoteMissing')::boolean, false) = FALSE
+                  AND ms.id IS NOT NULL
+                  AND ms.status = 'ACTIVE'
+                  AND ms.transport_type = 'STREAMABLE_HTTP'
+                )
+              )
             ORDER BY atb.priority ASC, td.id ASC
             """)
     List<BoundToolDefinitionRow> selectSnapshotTools(

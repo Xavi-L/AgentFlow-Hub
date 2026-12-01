@@ -20,8 +20,9 @@ import org.springframework.stereotype.Component;
 public class SafeTaskPayloadProjector {
     private static final Set<String> SENSITIVE_KEYS = Set.of(
             "authorization", "proxyauthorization", "cookie", "setcookie", "apikey", "xapikey",
-            "password", "secret", "clientsecret", "accesstoken", "refreshtoken", "credentials",
-            "endpoint", "baseurl", "jdbcurl", "connectionstring", "headers", "runtimeconfig",
+            "password", "secret", "secretref", "clientsecret", "accesstoken", "refreshtoken", "credentials",
+            "endpoint", "endpointurl", "baseurl", "jdbcurl", "connectionstring", "headers",
+            "authheadername", "runtimeconfig",
             "chainofthought", "cot", "reasoning", "reasoningcontent", "reasoningdetails",
             "analysis", "analysiscontent", "analysisdetails", "thought", "thoughts", "thinking"
     );
