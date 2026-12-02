@@ -6,6 +6,8 @@ import TaskPage from './pages/TaskPage.vue'
 import TracePage from './pages/TracePage.vue'
 import KnowledgeBasesPage from './pages/KnowledgeBasesPage.vue'
 import KnowledgeBasePage from './pages/KnowledgeBasePage.vue'
+import McpServersPage from './pages/McpServersPage.vue'
+import McpServerDetailPage from './pages/McpServerDetailPage.vue'
 import AgentsPage from './pages/AgentsPage.vue'
 import AgentPage from './pages/AgentPage.vue'
 
@@ -18,6 +20,8 @@ export const router = createRouter({
     { path: '/agents/:agentId', component: AgentPage },
     { path: '/knowledge-bases', component: KnowledgeBasesPage },
     { path: '/knowledge-bases/:kbId', component: KnowledgeBasePage },
+    { path: '/mcp-servers', component: McpServersPage },
+    { path: '/mcp-servers/:serverId', component: McpServerDetailPage },
     { path: '/agents/:agentId/run', component: TasksPage },
     { path: '/tasks/:taskId/trace', component: TracePage },
     { path: '/tasks/:taskId', component: TaskPage },

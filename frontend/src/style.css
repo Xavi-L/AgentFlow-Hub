@@ -679,3 +679,56 @@ main{
 @media(max-width:1000px){.agent-detail-grid{grid-template-columns:1fr}}
 @media(max-width:800px){.agent-list-grid{grid-template-columns:1fr}}
 @media(max-width:450px){.field-grid{grid-template-columns:1fr}}
+
+/* MCP administration shares the task runtime's visual language. */
+.mcp-admin-only{max-width:760px}
+.mcp-admin-only .secondary{margin-top:20px}
+.mcp-filter-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+.mcp-filter-bar>div{flex:1 1 200px;min-width:0}
+.mcp-filter-bar .secondary{flex:none}
+.mcp-table-wrap{overflow-x:auto;border-top:1px solid var(--border)}
+.mcp-table{width:100%;min-width:860px;border-collapse:collapse;font-size:.875rem}
+.mcp-table th{text-align:left;font-size:.75rem;letter-spacing:.5px;color:var(--muted);font-weight:650;padding:12px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.mcp-table td{padding:14px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.mcp-table tr:last-child td{border-bottom:0}
+.mcp-table td small{display:block;margin-top:4px}
+.mcp-server-identity{display:block;overflow-wrap:anywhere}
+.mcp-server-identity .mono{display:block;margin-top:3px}
+.mcp-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mcp-row-actions .secondary{padding:7px 11px;font-size:.8125rem}
+.mcp-row-actions .text-button{white-space:nowrap}
+.mcp-sync-panel{margin-bottom:24px}
+.mcp-sync-counts{font-size:.875rem}
+.mcp-sync-items{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.mcp-sync-items li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8125rem;padding:10px 12px;background:#f5f8fa;border-radius:7px}
+.mcp-sync-items .small-tag{margin-left:0}
+.modal-backdrop{position:fixed;inset:0;background:#10223666;display:flex;align-items:center;justify-content:center;padding:24px;z-index:1000}
+.modal-card{width:100%;max-width:560px;max-height:min(88vh,880px);overflow:auto;padding:26px}
+.modal-card h2{margin-top:0}
+.modal-card .form-hint{margin:7px 0 0}
+.modal-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:24px}
+.tool-badge{display:inline-block;font-size:.6875rem;font-weight:700;letter-spacing:.5px;padding:3px 7px;border-radius:5px;background:#edf3f6;color:var(--muted);white-space:nowrap}
+.tool-badge[data-tool-type="MCP"]{background:#e7f0fb;color:#255fa2}
+.tool-badge[data-tool-type="BUILTIN"]{background:#eef1ef;color:#42564f}
+.tag-warning{display:inline-block;font-size:.75rem;font-weight:650;padding:3px 7px;border-radius:5px;background:#fdeee2;color:#9a5526;white-space:nowrap;margin-left:6px}
+.tag-readonly{display:inline-block;font-size:.6875rem;font-weight:650;padding:2px 6px;border-radius:5px;background:#edf3f6;color:var(--muted);white-space:nowrap}
+.trace-snapshot-tools{margin-bottom:24px}
+.trace-snapshot-tools h2{margin:0 0 10px;font-size:1rem}
+.snapshot-tool-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.snapshot-tool-list li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0;border-top:1px solid var(--border);font-size:.8125rem}
+.snapshot-tool-list li:first-child{border-top:0;padding-top:2px}
+.snapshot-tool-list .small-tag{margin-left:0}
+.status[data-status="DISABLED"]{background:#f0f2f4;color:#6b7785}
+.status[data-status="PARTIAL"]{background:#fdf3db;color:#805f1c}
+.status[data-status="SUCCESS"]{background:#e4f3ed;color:#18644d}
+.mcp-tool-card{border:1px solid var(--border);border-radius:9px;padding:18px;background:#fff;margin-bottom:14px}
+.mcp-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px;margin:0}
+.mcp-overview-grid>div{padding:12px 14px;background:#f5f8fa;border-radius:7px;min-width:0}
+.mcp-overview-grid dt{font-size:.75rem;color:var(--muted)}
+.mcp-overview-grid dd{margin:4px 0 0;font-size:.9rem;overflow-wrap:anywhere}
+@media(max-width:600px){
+  .modal-backdrop{align-items:flex-end;padding:12px}
+  .modal-card{max-height:92vh;padding:20px}
+  .mcp-filter-bar>div{flex:1 1 100%}
+  .mcp-filter-bar .secondary{width:100%}
+}

@@ -4,6 +4,7 @@ import type { Page } from './types'
 
 export const AGENT_PROVIDER = 'openai-compatible' as const
 export const MAX_AGENT_KNOWLEDGE_BINDINGS = 20
+export const MAX_AGENT_TOOL_BINDINGS = 20
 export type DecisionResponseFormat = 'PROMPT_ONLY' | 'JSON_OBJECT' | 'JSON_SCHEMA'
 export type ThinkingMode = 'PROVIDER_DEFAULT' | 'DISABLED'
 export interface AgentExecutionOverrides {
@@ -49,6 +50,7 @@ export interface ToolDefinition {
   id: string; toolCode: string; name: string; description: string | null; type: string
   inputSchema: unknown; outputSchema: unknown; timeoutMs: number; retryCount: number
   requiresConfirmation: boolean; permissionLevel: string; status: string
+  mcpServerCode?: string | null; mcpServerName?: string | null; readonly?: boolean
 }
 
 export function defaultAgentDraft(): AgentDraft {
@@ -156,12 +158,25 @@ export function toggleBindingId(selected: readonly string[], id: string, checked
   return checked ? (selected.includes(id) ? [...selected] : [...selected, id]) : selected.filter(value => value !== id)
 }
 
-export const isSelectableTool = (tool: ToolDefinition): boolean =>
-  ['order_query', 'payment_log_query'].includes(tool.toolCode) && tool.type === 'BUILTIN' && tool.status === 'ACTIVE'
+export const isSelectableTool = (tool: ToolDefinition): boolean => {
+  if (tool.type === 'BUILTIN') {
+    return ['order_query', 'payment_log_query'].includes(tool.toolCode) && tool.status === 'ACTIVE'
+  }
+  if (tool.type === 'MCP') {
+    return tool.status === 'ACTIVE' && tool.readonly === true
+      && typeof tool.mcpServerCode === 'string' && tool.mcpServerCode.trim().length > 0
+  }
+  return false
+}
 
 export function validateToolSelection(ids: readonly string[], tools: readonly ToolDefinition[]): string {
+  if (ids.length > MAX_AGENT_TOOL_BINDINGS) {
+    return `最多绑定 ${MAX_AGENT_TOOL_BINDINGS} 个工具，当前已选 ${ids.length} 个；请移除超出部分后保存`
+  }
   const allowed = new Set(tools.filter(isSelectableTool).map(tool => tool.id))
-  return ids.some(id => !allowed.has(id)) ? '存在当前不可绑定的工具，请明确移除后再保存；仅支持 order_query 和 payment_log_query' : ''
+  return ids.some(id => !allowed.has(id))
+    ? '存在当前不可绑定的工具，请明确移除后再保存；仅支持已启用的内置工具与已审核启用的只读 MCP 工具'
+    : ''
 }
 
 function checked<T>(value: T, validate: (value: T) => void, write = false): T {
@@ -201,8 +216,15 @@ function bindingBody(ids: readonly string[], maximum: number): string[] {
 }
 function tool(value: ToolDefinition): void {
   resourceId(value.id)
+  // Jackson NON_NULL omits nullable fields from public projections.
+  if (value.description === undefined) value.description = null
+  if (value.mcpServerCode === undefined) value.mcpServerCode = null
+  if (value.mcpServerName === undefined) value.mcpServerName = null
   if (typeof value.toolCode !== 'string' || typeof value.name !== 'string' || typeof value.type !== 'string'
-    || typeof value.status !== 'string' || !(value.description === null || typeof value.description === 'string')) {
+    || typeof value.status !== 'string' || !(value.description === null || typeof value.description === 'string')
+    || !(value.mcpServerCode === null || typeof value.mcpServerCode === 'string')
+    || !(value.mcpServerName === null || typeof value.mcpServerName === 'string')
+    || (value.readonly !== undefined && typeof value.readonly !== 'boolean')) {
     throw new Error('Invalid tool')
   }
 }
@@ -271,11 +293,11 @@ export const agentApi = {
   },
   async getToolBindings(id: string, signal?: AbortSignal): Promise<ToolBindings> {
     return checked(await request('GET', `${agentPath(id)}/tools`, undefined, { signal }),
-      (value: ToolBindings) => bindings(value.toolIds, 20))
+      (value: ToolBindings) => bindings(value.toolIds, MAX_AGENT_TOOL_BINDINGS))
   },
   async replaceToolBindings(id: string, ids: readonly string[], signal?: AbortSignal): Promise<ToolBindings> {
-    return checked(await request('PUT', `${agentPath(id)}/tools`, { toolIds: bindingBody(ids, 20) }, { signal }),
-      (value: ToolBindings) => bindings(value.toolIds, 20), true)
+    return checked(await request('PUT', `${agentPath(id)}/tools`, { toolIds: bindingBody(ids, MAX_AGENT_TOOL_BINDINGS) }, { signal }),
+      (value: ToolBindings) => bindings(value.toolIds, MAX_AGENT_TOOL_BINDINGS), true)
   },
   async listTools(signal?: AbortSignal): Promise<ToolDefinition[]> {
     return checked(await request('GET', '/tools', undefined, { signal }), (value: ToolDefinition[]) => {

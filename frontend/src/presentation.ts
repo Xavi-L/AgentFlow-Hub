@@ -28,6 +28,23 @@ const modelFailures: Record<string, string> = {
   AGENT_LLM_TIMEOUT: '模型调用超时。请检查单次模型调用超时、任务总超时及模型服务状态。',
   AGENT_LLM_REJECTED: '模型服务拒绝了请求。请检查模型名称、输出格式和思考策略是否受支持，并查看 Trace 中的诊断。',
   AGENT_INVALID_DECISION: '模型返回的决策不符合要求。请检查决策输出格式与模型兼容性，并查看 Trace 中的响应。',
+  MCP_SERVER_DISABLED: '所属 MCP Server 已禁用，工具调用已被立即熔断阻断。',
+  MCP_TOOL_SCHEMA_DRIFT: '该 MCP 工具存在未确认的 Schema 漂移，已被降级阻断。',
+  TOOL_DEFINITION_CHANGED: '任务运行期检测到工具定义与冻结快照不一致，已拒绝执行。',
+  MCP_TOOL_EXECUTION_FAILED: '远端 MCP 工具执行返回错误或失败，请查看 Trace 详情。',
+  MCP_RESULT_TOO_LARGE: '远端 MCP 工具响应体超过安全大小上限，已被拒绝。',
+  MCP_ENDPOINT_NOT_ALLOWED: 'MCP 端点未通过安全白名单或 SSRF/重定向校验，已拦截。',
+  MCP_PROTOCOL_ERROR: '远端 MCP Server 返回了不符合协议规范的响应。',
+  MCP_SERVER_UNREACHABLE: '无法连接到远端 MCP Server，请检查服务状态与网络边界。',
+  TOOL_TIMEOUT: '工具调用超过安全超时上限，已中止执行。',
+}
+
+export const mcpSyncStatuses: Record<string, string> = {
+  SUCCESS: '同步成功', PARTIAL: '部分同步', FAILED: '同步失败',
+}
+
+export const mcpSyncActions: Record<string, string> = {
+  CREATED: '新增', UPDATED: '更新', DRIFTED: '漂移降级', SKIPPED: '已跳过', MISSING: '远端缺失', UNCHANGED: '无变更',
 }
 /** Present actionable guidance without altering the stored public error code or evidence. */
 export function taskFailureMessage(code: string, original?: string | null): string {

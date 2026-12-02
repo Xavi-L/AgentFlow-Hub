@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { createTaskRuntime } from '../stores/runtime'
+import { extractSnapshotTools } from '../lib/trace-tools'
 import { taskStatusLabel, phases, connections, timestamp, message, taskFailureMessage } from '../presentation'
 import AnswerPanel from '../components/AnswerPanel.vue'
 import EventTimeline from '../components/EventTimeline.vue'
@@ -10,6 +11,7 @@ import TaskRecoveryNotice from '../components/TaskRecoveryNotice.vue'
 const route = useRoute(), runtime = createTaskRuntime(), state = runtime.state
 const cancelBusy = ref(false), cancelError = ref('')
 const terminal = computed(() => !!state.task && ['COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT'].includes(state.task.status))
+const snapshotTools = computed(() => extractSnapshotTools(state.trace?.executionSnapshot))
 onMounted(() => { void runtime.open(String(route.params.taskId)) })
 onBeforeUnmount(() => runtime.dispose())
 async function cancel() { cancelBusy.value = true; cancelError.value = ''; try { await runtime.cancel() } catch(e) { cancelError.value = message(e) } finally { cancelBusy.value = false } }
@@ -28,6 +30,6 @@ async function cancel() { cancelBusy.value = true; cancelError.value = ''; try {
   <p v-if="state.task?.errorCode" class="error">{{ state.task.errorCode }} · {{ taskFailureMessage(state.task.errorCode, state.task.errorMessage) }}</p>
   <p v-if="terminal && !state.settled" class="notice" role="status">任务已结束，正在同步最终答案、引用与 Trace。同步成功前，当前输出仍为临时内容。</p>
   <div v-if="state.task || state.loading" class="runtime-grid"><div class="stack"><section class="panel"><div class="section-label">任务输入</div><p class="answer-text">{{ state.task?.userInput || '正在恢复任务快照…' }}</p><div class="metadata"><span>创建 {{ timestamp(state.task?.createdAt) }}</span><span v-if="state.task?.completedAt">{{ state.task.recovery ? '收尾' : '结束' }} {{ timestamp(state.task.completedAt) }}</span></div></section><AnswerPanel :answer="state.answer" :citations="state.citations" :trace="state.trace" :final="state.settled" /></div>
-    <section class="panel"><div class="section-label">持久事件</div><h2>执行时间线 <span class="count">{{ state.events.length }}</span></h2><EventTimeline :events="state.events" /></section>
+    <section class="panel"><div class="section-label">持久事件</div><h2>执行时间线 <span class="count">{{ state.events.length }}</span></h2><EventTimeline :events="state.events" :snapshot-tools="snapshotTools" /></section>
   </div>
 </template>

@@ -181,6 +181,40 @@ bash scripts/v47-real-provider-acceptance.sh
 [V47 契约](V0.1-slice-docs/48_REAL_PROVIDER_E2E_PACKAGE_INTERFACE.md)。缺少条件应记录 BLOCKED，
 运行失败保留 FAILED，不用受控结果替代。修改生产执行路径后须用新任务补跑真实主路径。
 
+## V1.0 受控 MCP 工具接入与演示
+
+V1.0 在 V0.1–V0.3 基线上补齐了**受控只读 Streamable HTTP MCP 工具接入**（`V24` 迁移、权限/SSRF/`secretRef`/默认 `DISABLED`/schema drift 治理、`ToolRuntime` 统一路由与 V0.2-B 隔离、前端 `/mcp-servers` 与 `/mcp-servers/:serverId` 管理页及 Agent/Task/Trace 的 `BUILTIN` / `MCP` 来源展示）。明确不纳入 `stdio`、写工具、自动重试、人工审批与 `ToolPolicy`。
+
+本地体验内置演示 MCP Server（仅用于本地回环演示，切勿开启测试故障控制暴露到公网）：
+
+```bash
+# 1. 启动独立回环演示 MCP Server（故障控制默认关闭）
+python3 demo-mcp-server/server.py --host 127.0.0.1 --port 18160 --bearer-token "replace-with-local-random-token"
+
+# 2. 启动后端时显式开放最窄本地白名单并注入凭据引用（明文凭据绝不落库）
+export AGENTFLOW_MCP_REQUIRE_HTTPS=false
+export AGENTFLOW_MCP_ALLOW_LOOPBACK_FOR_LOCAL=true
+export AGENTFLOW_MCP_ALLOWED_HOSTS=127.0.0.1
+export AGENTFLOW_MCP_SECRET_DEMO_PAY_TOKEN="replace-with-local-random-token"
+```
+
+使用 `ADMIN` 账号登录前端后：
+1. 进入顶部 **MCP 工具**（`/mcp-servers`），注册 `serverCode=demo_pay`、`endpointUrl=http://127.0.0.1:18160/mcp`、`authType=BEARER_TOKEN`、`secretRef=AGENTFLOW_MCP_SECRET_DEMO_PAY_TOKEN`；
+2. 进入详情页触发**同步工具**，查看发现的 2 个只读工具（默认均为 `DISABLED`），核对 `inputSchema` 后仅启用 `mcp__demo_pay__payment_channel_status_query`；
+3. 在 Agent 页绑定 READY 知识库 + `order_query` + `payment_log_query` + `mcp__demo_pay__payment_channel_status_query`，提交 `order_1024` 诊断任务并在 Task 时间线与 Trace 页核对 `BUILTIN` / `MCP` 来源。
+
+V1.0 独立验收入口：
+
+```bash
+bash scripts/v10a-mcp-acceptance.sh                 # V1.0-A：PG18 + 回环演示 Server 管理/同步/SSRF/drift
+bash scripts/v10b-mcp-execution-acceptance.sh       # V1.0-B：PG18 + 回环执行/熔断/防篡改/截断脱敏/V0.2-B 隔离
+bash scripts/v10c-browser-acceptance.sh             # V1.0-C：受控浏览器全流程 E2E（4 例 + 截图）
+python3 scripts/evaluation-with-ide-env.py --target v10c --preflight-only
+python3 scripts/evaluation-with-ide-env.py --target v10c   # 真实模型 + DashScope + Qdrant + BUILTIN + 回环演示 MCP
+```
+
+完整 7/7 门禁核对见 [V1.0 Release Gate](release-docs/V1.0_RELEASE_GATE.md) 与 [V1.0 发布说明](release-docs/V1.0_RELEASE_NOTES.md)。
+
 ## 仓库与交付
 
 `backend/` 为服务端，`frontend/` 为页面，`scripts/` 为独立验收入口，`V0.1-slice-docs/` 保存

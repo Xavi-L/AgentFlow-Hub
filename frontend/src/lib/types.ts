@@ -64,6 +64,7 @@ export interface TraceToolCall {
   id: Decimal; toolId: Decimal; toolCode: string; toolName: string; arguments: Json; result: Json
   status: string; retryCount: number; latencyMs: number | null; errorCode: string | null; errorMessage: string | null
   startedAt: string | null; finishedAt: string | null; createdAt: string
+  toolType?: string; mcpServerCode?: string | null
 }
 export interface TraceStep {
   id: Decimal; stepIndex: number; stepType: string; status: string; title: string; summary: Json

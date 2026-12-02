@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { agentApi, buildAgentConfig, restoreAgentDraft, draftFromAgent, isSelectableTool, MAX_AGENT_KNOWLEDGE_BINDINGS, sameAgentConfig, sameBindingIds, toggleBindingId, validateAgentDraft, validateToolSelection, type AgentConfig, type AgentDetail, type AgentDraft, type ToolDefinition } from '../lib/agent-api'
+import { agentApi, buildAgentConfig, restoreAgentDraft, draftFromAgent, isSelectableTool, MAX_AGENT_KNOWLEDGE_BINDINGS, MAX_AGENT_TOOL_BINDINGS, sameAgentConfig, sameBindingIds, toggleBindingId, validateAgentDraft, validateToolSelection, type AgentConfig, type AgentDetail, type AgentDraft, type ToolDefinition } from '../lib/agent-api'
 import { useAgentExecutionOptions } from '../lib/agent-execution-options'
 import { agentDrafts, agentMutation } from '../lib/agent-requests'
 import { compatible, knowledgeApi, type KnowledgeBase } from '../lib/knowledge-api'
@@ -31,6 +31,8 @@ const kbDirty = computed(() => !sameBindingIds(selectedKbs.value, serverKbs.valu
 const kbSelectionError = computed(() => selectedKbs.value.length > MAX_AGENT_KNOWLEDGE_BINDINGS
   ? `最多绑定 ${MAX_AGENT_KNOWLEDGE_BINDINGS} 个知识库，当前已选 ${selectedKbs.value.length} 个；请移除超出部分后保存。` : '')
 const toolsDirty = computed(() => !sameBindingIds(selectedTools.value, serverTools.value))
+const toolSelectionError = computed(() => selectedTools.value.length > MAX_AGENT_TOOL_BINDINGS
+  ? `最多绑定 ${MAX_AGENT_TOOL_BINDINGS} 个工具，当前已选 ${selectedTools.value.length} 个；请移除超出部分后保存。` : '')
 const hasDraft = () => drafts.get<AgentDraft>('config') !== undefined
 
 async function refreshAgent() {
@@ -161,12 +163,14 @@ void refreshAgent(); void loadBindings('knowledge'); void loadBindings('tools');
           <details v-if="kbLoaded"><summary>最近读取或确认的服务端绑定</summary><p class="mono break">{{ serverKbs.join('、') || '无绑定' }}</p></details>
         </section>
         <section class="panel" data-testid="tool-bindings"><div class="task-row-head"><h2>工具绑定</h2><span class="small-tag">{{ toolsDirty ? '有未保存选择' : '与已读绑定一致' }}</span></div>
-          <p class="muted form-hint">仅支持已有工具列表中的 order_query 与 payment_log_query。</p>
+          <p class="muted form-hint">可绑定已启用的内置工具与管理员审核启用的只读 MCP 工具（最多 {{ MAX_AGENT_TOOL_BINDINGS }} 个）；变更仅影响新任务。</p>
           <p v-if="toolsError" class="error" role="alert">{{ toolsError }}</p><button class="text-button" :disabled="toolWrite.state.busy" @click="loadBindings('tools')">刷新工具列表与绑定</button>
+          <p class="label">已选 {{ selectedTools.length }} / {{ MAX_AGENT_TOOL_BINDINGS }}</p>
+          <p v-if="toolSelectionError" class="error" role="alert">{{ toolSelectionError }}</p>
           <div v-for="selected in selectedTools.filter(key => !allowedTools.some(tool => tool.id === key))" :key="selected" class="selected-binding notice"><span class="break">工具 {{ selected }} 当前不可绑定，已保留选择</span><button class="text-button" :aria-label="`移除工具 ${selected}`" :disabled="toolWrite.state.busy" @click="selectedTools = toggleBindingId(selectedTools, selected, false)">移除</button></div>
-          <label v-for="tool in allowedTools" :key="tool.id" class="binding-option"><input type="checkbox" :aria-label="tool.toolCode" :checked="selectedTools.includes(tool.id)" :disabled="!toolsLoaded || toolWrite.state.busy" @change="selectedTools = toggleBindingId(selectedTools, tool.id, ($event.target as HTMLInputElement).checked)"><span>{{ tool.toolCode }}<small class="break">{{ tool.name }} · #{{ tool.id }}</small></span></label>
+          <label v-for="tool in allowedTools" :key="tool.id" class="binding-option"><input type="checkbox" :aria-label="tool.toolCode" :checked="selectedTools.includes(tool.id)" :disabled="!toolsLoaded || toolWrite.state.busy || (!selectedTools.includes(tool.id) && selectedTools.length >= MAX_AGENT_TOOL_BINDINGS)" @change="selectedTools = toggleBindingId(selectedTools, tool.id, ($event.target as HTMLInputElement).checked)"><span class="break">{{ tool.toolCode }} <span class="tool-badge" :data-tool-type="tool.type">{{ tool.type === 'MCP' ? (tool.mcpServerCode ? `MCP · ${tool.mcpServerCode}` : 'MCP') : 'BUILTIN' }}</span><span v-if="tool.type === 'MCP' && tool.readonly" class="small-tag tag-readonly">READ_ONLY</span><small class="break">{{ tool.name }} · #{{ tool.id }}<template v-if="tool.type === 'MCP' && tool.mcpServerName"> · Server: {{ tool.mcpServerName }}</template></small></span></label>
           <p v-if="toolsLoaded && !allowedTools.length" class="muted">暂无可绑定的受支持工具。</p>
-          <button class="primary wide binding-save" :disabled="!toolsLoaded || toolWrite.state.busy || !!toolWrite.unknown()" @click="saveTools">保存工具绑定</button>
+          <button class="primary wide binding-save" :disabled="!toolsLoaded || toolWrite.state.busy || !!toolWrite.unknown() || !!toolSelectionError" @click="saveTools">保存工具绑定</button>
           <AgentWriteResult :mutation="toolWrite" section="tools" @readback="reconcileTools" />
           <details v-if="toolsLoaded"><summary>最近读取或确认的服务端绑定</summary><p class="mono break">{{ serverTools.join('、') || '无绑定' }}</p></details>
         </section>

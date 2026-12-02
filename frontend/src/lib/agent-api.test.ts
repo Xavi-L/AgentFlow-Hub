@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http } from './api'
 import {
-  agentApi, buildAgentConfig, defaultAgentDraft, draftFromAgent, isSelectableTool, sameAgentConfig,
-  sameBindingIds, toggleBindingId, validateAgentDraft, validateToolSelection,
-  type AgentDetail, type AgentDraft, type ToolDefinition,
+  MAX_AGENT_TOOL_BINDINGS, agentApi, buildAgentConfig, defaultAgentDraft, draftFromAgent,
+  isSelectableTool, sameAgentConfig, sameBindingIds, toggleBindingId, validateAgentDraft,
+  validateToolSelection, type AgentDetail, type AgentDraft, type ToolDefinition,
 } from './agent-api'
 import { clearSession, setSession } from './session'
 
@@ -16,6 +16,10 @@ const detail = (): AgentDetail => ({ ...buildAgentConfig(validDraft()), id: '900
 const tool = (id: string, toolCode = 'order_query'): ToolDefinition => ({ id, toolCode, name: toolCode,
   description: null, type: 'BUILTIN', inputSchema: {}, outputSchema: {}, timeoutMs: 3000, retryCount: 0,
   requiresConfirmation: false, permissionLevel: 'READ_ONLY', status: 'ACTIVE' })
+const mcpTool = (id: string, patch: Partial<ToolDefinition> = {}): ToolDefinition => ({
+  ...tool(id, 'mcp__demo_pay__payment_channel_status_query'), type: 'MCP', readonly: true,
+  mcpServerCode: 'demo_pay', mcpServerName: 'Demo Pay', ...patch,
+})
 const reply = (data: unknown, status = 200) => ({ status, data: JSON.stringify({ code: 'OK', data }) })
 
 afterEach(() => { clearSession(); vi.restoreAllMocks() })
@@ -73,6 +77,30 @@ describe('Agent configuration and dependency boundaries', () => {
     expect(validateToolSelection(['9007199254740993'], list)).toBe('')
     expect(validateToolSelection(['1'], list)).not.toBe('')
     expect(validateToolSelection(['999'], list)).not.toBe('')
+  })
+
+  it('accepts only active, readonly MCP tools that declare their server source', () => {
+    const active = mcpTool('10')
+    expect(isSelectableTool(active)).toBe(true)
+    expect(isSelectableTool({ ...active, readonly: false })).toBe(false)
+    expect(isSelectableTool({ ...active, status: 'DISABLED' })).toBe(false)
+    expect(isSelectableTool({ ...active, mcpServerCode: null })).toBe(false)
+    expect(isSelectableTool({ ...active, mcpServerCode: undefined })).toBe(false)
+    expect(isSelectableTool({ ...active, mcpServerCode: '   ' })).toBe(false)
+    expect(isSelectableTool(tool('11', 'report_generate'))).toBe(false)
+    expect(isSelectableTool({ ...tool('12'), type: 'HTTP' })).toBe(false)
+  })
+
+  it('enforces the 20-binding cap and names the supported built-in and audited MCP sources', () => {
+    const many = Array.from({ length: MAX_AGENT_TOOL_BINDINGS + 1 }, (_, index) => tool(String(index + 1)))
+    const ids = many.map(value => value.id)
+    expect(validateToolSelection(ids, many)).toBe(
+      `最多绑定 ${MAX_AGENT_TOOL_BINDINGS} 个工具，当前已选 ${ids.length} 个；请移除超出部分后保存`)
+    expect(validateToolSelection(ids.slice(0, MAX_AGENT_TOOL_BINDINGS), many)).toBe('')
+    const mixed = [tool('1'), tool('2', 'payment_log_query'), mcpTool('3')]
+    expect(validateToolSelection(['1', '2', '3'], mixed)).toBe('')
+    expect(validateToolSelection(['4'], mixed)).toContain('已启用的内置工具')
+    expect(validateToolSelection(['4'], mixed)).toContain('只读 MCP 工具')
   })
 })
 
@@ -217,5 +245,29 @@ describe('Agent API wire contract', () => {
     await agentApi.setEnabled(agent.id, true)
     expect(send.mock.calls[1]![0].url).toBe(`/agents/${agent.id}/enable`)
     expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('normalizes NON_NULL tool metadata and rejects malformed MCP source flags', async () => {
+    login()
+    const send = vi.spyOn(http, 'request')
+    const wire = { id: '9007199254740995', toolCode: 'mcp__demo_pay__status', name: 'Status',
+      type: 'MCP', inputSchema: {}, outputSchema: {}, timeoutMs: 5000, retryCount: 0,
+      requiresConfirmation: false, permissionLevel: 'MEDIUM', status: 'ACTIVE' }
+    send.mockResolvedValueOnce(reply([wire]))
+    const restored = (await agentApi.listTools())[0]!
+    expect(restored.description).toBeNull()
+    expect(restored.mcpServerCode).toBeNull()
+    expect(restored.mcpServerName).toBeNull()
+    expect(restored.readonly).toBeUndefined()
+    expect(isSelectableTool(restored)).toBe(false)
+
+    send.mockResolvedValueOnce(reply([{ ...wire, mcpServerCode: 'demo_pay',
+      mcpServerName: 'Demo Pay', readonly: true }]))
+    expect(isSelectableTool((await agentApi.listTools())[0]!)).toBe(true)
+
+    send.mockResolvedValueOnce(reply([{ ...wire, mcpServerCode: 7, readonly: true }]))
+    await expect(agentApi.listTools()).rejects.toMatchObject({ code: 'INVALID_RESPONSE', outcomeUnknown: false })
+    send.mockResolvedValueOnce(reply([{ ...wire, readonly: 'yes' }]))
+    await expect(agentApi.listTools()).rejects.toMatchObject({ code: 'INVALID_RESPONSE', outcomeUnknown: false })
   })
 })

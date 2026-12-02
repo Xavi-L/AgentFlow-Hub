@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { eventNames, phases, timestamp } from '../presentation'
-defineProps<{ events: { sequenceNo: unknown; eventType: string; timestamp?: string; createdAt?: string; payload: Record<string, unknown> }[] }>()
+import { resolveToolSource, toolSourceLabel, type SnapshotToolMetadata } from '../lib/trace-tools'
+const props = defineProps<{ events: { sequenceNo: unknown; eventType: string; timestamp?: string; createdAt?: string; payload: Record<string, unknown> }[]; snapshotTools?: SnapshotToolMetadata[] }>()
+function toolSource(event: { payload: Record<string, unknown> }) {
+  return resolveToolSource({ toolId: event.payload.toolId, toolCode: event.payload.toolCode, toolType: event.payload.toolType, mcpServerCode: event.payload.mcpServerCode }, props.snapshotTools)
+}
 function detail(event: { eventType: string; payload: Record<string, unknown> }) {
   const p = event.payload
   if (event.eventType === 'PHASE_CHANGED') return phases[String(p.phase)] || String(p.phase || '')
@@ -13,6 +17,6 @@ function detail(event: { eventType: string; payload: Record<string, unknown> }) 
 </script>
 
 <template>
-  <ol class="timeline" data-testid="timeline"><li v-for="event in events" :key="String(event.sequenceNo)" :data-sequence="String(event.sequenceNo)"><span class="timeline-dot" /><div class="timeline-title"><strong>{{ eventNames[event.eventType] || event.eventType }}</strong><span class="mono">#{{ event.sequenceNo }}</span></div><p v-if="detail(event)">{{ detail(event) }}</p><time>{{ timestamp(event.timestamp || event.createdAt) }}</time></li></ol>
+  <ol class="timeline" data-testid="timeline"><li v-for="event in events" :key="String(event.sequenceNo)" :data-sequence="String(event.sequenceNo)"><span class="timeline-dot" /><div class="timeline-title"><strong>{{ eventNames[event.eventType] || event.eventType }}</strong><span v-if="event.eventType === 'TOOL_STARTED' || event.eventType === 'TOOL_FINISHED'" class="tool-badge" :data-tool-type="toolSource(event).toolType" data-testid="timeline-tool-badge">{{ toolSourceLabel(toolSource(event)) }}</span><span class="mono">#{{ event.sequenceNo }}</span></div><p v-if="detail(event)">{{ detail(event) }}</p><time>{{ timestamp(event.timestamp || event.createdAt) }}</time></li></ol>
   <p v-if="!events.length" class="empty">尚未处理任何持久事件。</p>
 </template>

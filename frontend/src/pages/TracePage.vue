@@ -5,6 +5,7 @@ import 'element-plus/theme-chalk/el-tabs.css'
 import 'element-plus/theme-chalk/el-tab-pane.css'
 import { useRoute } from 'vue-router'
 import { api } from '../lib/api'
+import { extractSnapshotTools, resolveToolSource, toolSourceLabel } from '../lib/trace-tools'
 import { taskStatusLabel, recoveryUsageMessage, timestamp, pretty, message, taskFailureMessage } from '../presentation'
 import AnswerPanel from '../components/AnswerPanel.vue'
 import EventTimeline from '../components/EventTimeline.vue'
@@ -16,6 +17,10 @@ let controller: AbortController | undefined, disposed = false
 const rag = computed(() => trace.value?.steps.flatMap(s => s.ragRetrievals) || [])
 const llm = computed(() => trace.value?.steps.flatMap(s => s.llmCalls) || [])
 const tools = computed(() => trace.value?.steps.flatMap(s => s.toolCalls) || [])
+const snapshotTools = computed(() => extractSnapshotTools(trace.value?.executionSnapshot))
+function toolSource(call: { toolId?: unknown; toolCode?: unknown; toolType?: unknown; mcpServerCode?: unknown }) {
+  return resolveToolSource(call, snapshotTools.value)
+}
 async function load() {
   controller?.abort(); const current = new AbortController(); controller = current; loading.value = true; error.value = ''
   try { const result = await api.getTrace(String(route.params.taskId), current.signal); if (!disposed && current === controller) trace.value = result }
@@ -32,12 +37,24 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); trace.value = null
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <template v-if="trace"><section class="panel trace-overview"><div><span class="label">任务状态</span><strong class="status" :data-status="trace.task.status">{{ taskStatusLabel(trace.task) }}</strong></div><div><span class="label">步骤</span><strong>{{ trace.steps.length }}</strong></div><div><span class="label">持久事件</span><strong>{{ trace.events.length }}</strong></div><div><span class="label">{{ trace.task.recovery ? '已记录 Token 用量' : 'Token 用量 / 质量' }}</span><strong>{{ trace.task.recovery ? recoveryUsageMessage(trace.task) : `${trace.task.totalTokens} / ${trace.task.tokenUsageQuality}` }}</strong></div></section>
     <TaskRecoveryNotice :task="trace.task" />
+    <section class="panel trace-snapshot-tools" data-testid="trace-snapshot-tools">
+      <h2>冻结工具快照 ({{ snapshotTools.length }})</h2>
+      <p v-if="!snapshotTools.length" class="empty">本次任务未绑定工具。</p>
+      <ul v-else class="snapshot-tool-list">
+        <li v-for="tool in snapshotTools" :key="tool.toolId || tool.toolCode">
+          <span class="mono break">{{ tool.toolCode }}</span>
+          <span v-if="tool.name" class="break">{{ tool.name }}</span>
+          <span class="tool-badge" :data-tool-type="tool.toolType">{{ toolSourceLabel({ toolType: tool.toolType, mcpServerCode: tool.mcpServerCode }) }}</span>
+          <span v-if="tool.implementationVersion" class="small-tag">{{ tool.implementationVersion }}</span>
+        </li>
+      </ul>
+    </section>
     <section class="panel trace-tabs"><el-tabs model-value="steps">
       <el-tab-pane :label="`Steps (${trace.steps.length})`" name="steps"><p v-if="!trace.steps.length" class="empty">尚无执行步骤。</p><article v-for="step in trace.steps" :key="step.id" class="trace-entry"><h3>{{ step.stepIndex }} · {{ step.title || step.stepType }} <span class="small-tag">{{ step.status }}</span></h3><p class="muted">{{ timestamp(step.startedAt) }} · {{ step.latencyMs ?? '—' }} ms · Step {{ step.id }}</p><details><summary>步骤摘要</summary><pre>{{ pretty(step.summary) }}</pre></details><p v-if="step.errorCode" class="error">{{ step.errorCode }} · {{ taskFailureMessage(step.errorCode, step.errorMessage) }}</p></article></el-tab-pane>
       <el-tab-pane :label="`RAG (${rag.length})`" name="rag"><p v-if="!rag.length" class="empty">尚无检索记录。</p><article v-for="retrieval in rag" :key="retrieval.id" class="trace-entry"><h3>{{ retrieval.query }}</h3><p class="muted">{{ retrieval.status }} · 有效命中 {{ retrieval.validHitCount }} / 候选 {{ retrieval.candidateCount }} · {{ retrieval.latencyMs }} ms</p><details v-for="hit in retrieval.hits" :key="hit.id"><summary>[{{ hit.citationId }}] · 排名 {{ hit.rankNo }} · 分数 {{ hit.score }}</summary><p class="answer-text">{{ hit.contentSnapshot }}</p><pre>{{ pretty(hit.metadataSnapshot) }}</pre><p class="mono muted">文档 {{ hit.documentIdSnapshot }} · 片段 {{ hit.chunkIdSnapshot }}</p></details></article></el-tab-pane>
       <el-tab-pane :label="`LLM (${llm.length})`" name="llm"><p v-if="!llm.length" class="empty">尚无模型调用记录。</p><article v-for="call in llm" :key="call.id" class="trace-entry"><h3>{{ call.callType }} <span class="small-tag">{{ call.status }}</span></h3><p class="muted">{{ call.provider }} / {{ call.resolvedModel || call.requestedModel }} · {{ call.latencyMs }} ms · {{ call.totalTokens ?? '未知' }} tokens ({{ call.usageQuality }})</p><details><summary>公开请求快照</summary><pre>{{ pretty(call.requestSnapshot) }}</pre></details><details><summary>公开响应</summary><pre>{{ call.responseText }}</pre></details><p v-if="call.errorCode" class="error">{{ call.errorCode }} · {{ taskFailureMessage(call.errorCode, call.errorMessage) }}</p></article></el-tab-pane>
-      <el-tab-pane :label="`工具 (${tools.length})`" name="tools"><p v-if="!tools.length" class="empty">尚无工具调用记录。</p><article v-for="call in tools" :key="call.id" class="trace-entry"><h3>{{ call.toolName || call.toolCode }} <span class="small-tag">{{ call.status }}</span></h3><p class="muted">{{ call.latencyMs ?? '—' }} ms · {{ timestamp(call.startedAt) }}</p><details><summary>参数</summary><pre>{{ pretty(call.arguments) }}</pre></details><details><summary>结果</summary><pre>{{ pretty(call.result) }}</pre></details><p v-if="call.errorCode" class="error">{{ call.errorCode }} · {{ taskFailureMessage(call.errorCode, call.errorMessage) }}</p></article></el-tab-pane>
-      <el-tab-pane :label="`事件 (${trace.events.length})`" name="events"><EventTimeline :events="trace.events" /></el-tab-pane>
+      <el-tab-pane :label="`工具 (${tools.length})`" name="tools"><div data-testid="trace-tool-calls"><p v-if="!tools.length" class="empty">尚无工具调用记录。</p><article v-for="call in tools" :key="call.id" class="trace-entry"><h3>{{ call.toolName || call.toolCode }} <span class="tool-badge" :data-tool-type="toolSource(call).toolType" data-testid="trace-tool-badge">{{ toolSourceLabel(toolSource(call)) }}</span> <span class="small-tag">{{ call.status }}</span></h3><p class="muted">{{ call.latencyMs ?? '—' }} ms · {{ timestamp(call.startedAt) }}<template v-if="call.toolCode && call.toolCode !== call.toolName"> · <span class="mono">{{ call.toolCode }}</span></template></p><details><summary>参数</summary><pre>{{ pretty(call.arguments) }}</pre></details><details><summary>结果</summary><pre>{{ pretty(call.result) }}</pre></details><p v-if="call.errorCode" class="error">{{ call.errorCode }} · {{ taskFailureMessage(call.errorCode, call.errorMessage) }}</p></article></div></el-tab-pane>
+      <el-tab-pane :label="`事件 (${trace.events.length})`" name="events"><EventTimeline :events="trace.events" :snapshot-tools="snapshotTools" /></el-tab-pane>
       <el-tab-pane label="执行快照" name="snapshot"><pre>{{ pretty(trace.executionSnapshot) }}</pre></el-tab-pane>
     </el-tabs></section>
     <AnswerPanel :answer="trace.task.finalAnswer" :citations="trace.task.citations" :trace="trace" :final="['COMPLETED','FAILED','CANCELLED','TIMED_OUT'].includes(trace.task.status)" />

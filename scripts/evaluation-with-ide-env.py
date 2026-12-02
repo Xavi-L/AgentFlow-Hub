@@ -2,7 +2,7 @@
 """Run the dedicated acceptance launcher with IDE credentials kept only in memory.
 
 The isolated acceptance profile is explicit; it does not edit application-dev.yml.
-Only the two known acceptance scripts may receive these credentials.
+Only the known acceptance scripts (v47, v03b, v10c) may receive these credentials.
 """
 import argparse
 import os
@@ -56,7 +56,7 @@ def environment(repo, inherited):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', choices=('v47', 'v03b'), required=True)
+    parser.add_argument('--target', choices=('v47', 'v03b', 'v10c'), required=True)
     parser.add_argument('--preflight-only', action='store_true')
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
