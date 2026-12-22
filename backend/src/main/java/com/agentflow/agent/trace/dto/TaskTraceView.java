@@ -7,13 +7,23 @@ import java.util.List;
 import java.util.Objects;
 
 /** Immutable internal aggregate; V39 deliberately exposes no Controller for this view. */
-public record TaskTraceView(long taskId, String taskStatus, List<Step> steps) {
+public record TaskTraceView(
+        long taskId,
+        String taskStatus,
+        List<Step> steps,
+        List<PolicyCheck> policyChecks
+) {
+    public TaskTraceView(long taskId, String taskStatus, List<Step> steps) {
+        this(taskId, taskStatus, steps, List.of());
+    }
+
     public TaskTraceView {
         if (taskId <= 0) {
             throw new IllegalArgumentException("taskId must be positive");
         }
         Objects.requireNonNull(taskStatus, "taskStatus must not be null");
         steps = copy(steps, "steps");
+        policyChecks = copy(policyChecks, "policyChecks");
     }
 
     public record Step(
@@ -156,6 +166,23 @@ public record TaskTraceView(long taskId, String taskStatus, List<Step> steps) {
         @Override
         public JsonNode result() {
             return result == null ? null : result.deepCopy();
+        }
+    }
+
+    public record PolicyCheck(
+            long id,
+            long stepId,
+            long toolId,
+            String toolCode,
+            String policyVersion,
+            String decision,
+            List<String> policyCodes,
+            String safeReason,
+            String inputFingerprint,
+            OffsetDateTime createdAt
+    ) {
+        public PolicyCheck {
+            policyCodes = copy(policyCodes, "policyCodes");
         }
     }
 

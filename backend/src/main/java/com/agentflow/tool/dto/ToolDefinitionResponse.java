@@ -19,7 +19,8 @@ public record ToolDefinitionResponse(
         String status,
         String mcpServerCode,
         String mcpServerName,
-        boolean readonly
+        boolean readonly,
+        String sideEffectClass
 ) {
     public static ToolDefinitionResponse from(ToolDefinition tool) {
         return new ToolDefinitionResponse(
@@ -37,7 +38,8 @@ public record ToolDefinitionResponse(
                 tool.status(),
                 tool.mcpServerCode(),
                 tool.mcpServerName(),
-                tool.readonly()
+                tool.readonly(),
+                tool.effectiveSideEffectClass()
         );
     }
 }

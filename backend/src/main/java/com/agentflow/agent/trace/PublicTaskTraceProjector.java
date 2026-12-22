@@ -79,6 +79,26 @@ public class PublicTaskTraceProjector {
         return objectMapper.convertValue(safe, new TypeReference<List<PublicTaskTraceResponse.Step>>() { });
     }
 
+    public List<PublicTaskTraceResponse.PolicyCheck> policyChecks(TaskTraceView trace) {
+        if (trace.policyChecks().isEmpty()) {
+            return List.of();
+        }
+        return trace.policyChecks().stream()
+                .map(check -> new PublicTaskTraceResponse.PolicyCheck(
+                        Long.toString(check.id()),
+                        Long.toString(check.stepId()),
+                        Long.toString(check.toolId()),
+                        check.toolCode(),
+                        check.policyVersion(),
+                        check.decision(),
+                        check.policyCodes(),
+                        payloadProjector.projectText(check.safeReason()),
+                        check.inputFingerprint(),
+                        check.createdAt()
+                ))
+                .toList();
+    }
+
     public JsonNode executionSnapshot(String serialized) {
         JsonNode snapshot = payloadProjector.parse(serialized);
         ObjectNode result = pick(snapshot, "snapshotVersion");
@@ -114,7 +134,8 @@ public class PublicTaskTraceProjector {
         for (JsonNode tool : snapshot.path("tools")) {
             tools.add(pick(tool, "toolId", "toolCode", "name", "description", "inputSchema",
                     "inputSchemaHash", "implementationVersion", "timeoutMs",
-                    "toolType", "mcpServerId", "mcpServerCode"));
+                    "toolType", "mcpServerId", "mcpServerCode",
+                    "sideEffectClass", "requiresConfirmation", "permissionLevel"));
         }
         result.set("tools", tools);
         if (snapshot.path("conversationContext").isObject()) {

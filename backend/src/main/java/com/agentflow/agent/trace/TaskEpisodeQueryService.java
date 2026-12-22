@@ -94,6 +94,9 @@ public class TaskEpisodeQueryService {
         Map<String, Long> observed = new LinkedHashMap<>();
         observed.put("steps", (long) source.path("steps").size());
         observed.put("events", (long) source.path("events").size());
+        if (counts.containsKey("policyChecks")) {
+            observed.put("policyChecks", (long) source.path("policyChecks").size());
+        }
         for (String key : java.util.List.of("llmCalls", "ragRetrievals", "ragHits", "toolCalls")) observed.put(key, 0L);
         for (JsonNode step : source.path("steps")) {
             if (step.path("stepIndex").asInt() != expectedStep++) missing.add("STEP_SEQUENCE_GAP");

@@ -1,0 +1,30 @@
+{
+  "slice": "V1.2-A",
+  "date": "2026-12-22",
+  "baseCommit": "1d7f71b",
+  "migration": "V27__add_tool_side_effect_class_and_policy_check_log.sql",
+  "status": "PASSED",
+  "evidence": {
+    "unitTests": {
+      "command": "JAVA_HOME=/Users/xavier/Library/Java/JavaVirtualMachines/ms-21.0.11/Contents/Home mvn -f backend/pom.xml -DargLine=-javaagent:...mockito-core-5.17.0.jar test",
+      "httpWireCommand": "... -Dtest=SpringAiOpenAiCompatibleLlmGatewayHttpTest test",
+      "httpWirePassed": 16,
+      "policyUnitPassed": 5
+    },
+    "postgres18Acceptance": {
+      "command": "bash scripts/v12a-tool-policy-acceptance.sh",
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v12a-policy.txpIT3",
+      "testsRun": 62,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "verifiedCases": [
+        "V27 side_effect_class CHECK constraint and policy_check_log table",
+        "ALLOW policy audit log + Trace policyChecks projection + COMPLETE Episode",
+        "BLOCK sensitive credential injection after hard schema check with zero secret leak",
+        "Hard validation failures (TOOL_ARGUMENT_INVALID, TOOL_SNAPSHOT_MISMATCH) leave 0 policy_check_log rows",
+        "NON_IDEMPOTENT_WRITE blocked by RULE_NON_IDEMPOTENT_BLOCK"
+      ]
+    }
+  }
+}

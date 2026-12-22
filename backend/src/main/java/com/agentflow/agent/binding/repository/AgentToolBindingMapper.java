@@ -29,7 +29,9 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
             @Result(property = "mcpServerCode", column = "mcp_server_code"),
             @Result(property = "mcpServerTimeoutMs", column = "mcp_server_timeout_ms"),
             @Result(property = "retryCount", column = "retry_count"),
-            @Result(property = "requiresConfirmation", column = "requires_confirmation")
+            @Result(property = "requiresConfirmation", column = "requires_confirmation"),
+            @Result(property = "permissionLevel", column = "permission_level"),
+            @Result(property = "sideEffectClass", column = "side_effect_class")
     })
     @Select("""
             <script>
@@ -45,7 +47,9 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
                    ms.server_code AS mcp_server_code,
                    ms.timeout_ms AS mcp_server_timeout_ms,
                    td.retry_count,
-                   td.requires_confirmation
+                   td.requires_confirmation,
+                   td.permission_level,
+                   td.side_effect_class
             FROM tool_definition td
             LEFT JOIN mcp_server ms ON ms.id = td.mcp_server_id AND ms.deleted_at IS NULL
             WHERE td.id IN
@@ -135,7 +139,9 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
             @Result(property = "mcpServerCode", column = "mcp_server_code"),
             @Result(property = "mcpServerTimeoutMs", column = "mcp_server_timeout_ms"),
             @Result(property = "retryCount", column = "retry_count"),
-            @Result(property = "requiresConfirmation", column = "requires_confirmation")
+            @Result(property = "requiresConfirmation", column = "requires_confirmation"),
+            @Result(property = "permissionLevel", column = "permission_level"),
+            @Result(property = "sideEffectClass", column = "side_effect_class")
     })
     @Select("""
             SELECT td.id AS tool_id,
@@ -150,7 +156,9 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
                    ms.server_code AS mcp_server_code,
                    ms.timeout_ms AS mcp_server_timeout_ms,
                    td.retry_count,
-                   td.requires_confirmation
+                   td.requires_confirmation,
+                   td.permission_level,
+                   td.side_effect_class
             FROM agent_tool_binding atb
             JOIN tool_definition td
               ON td.id = atb.tool_id

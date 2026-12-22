@@ -23,6 +23,7 @@ public interface ToolDefinitionMapper {
             @Result(property = "retryCount", column = "retry_count"),
             @Result(property = "requiresConfirmation", column = "requires_confirmation"),
             @Result(property = "permissionLevel", column = "permission_level"),
+            @Result(property = "sideEffectClass", column = "side_effect_class"),
             @Result(property = "mcpServerId", column = "mcp_server_id"),
             @Result(property = "mcpServerCode", column = "mcp_server_code"),
             @Result(property = "mcpServerName", column = "mcp_server_name")
@@ -40,6 +41,7 @@ public interface ToolDefinitionMapper {
                    td.retry_count,
                    td.requires_confirmation,
                    td.permission_level,
+                   td.side_effect_class,
                    td.status,
                    td.mcp_server_id,
                    ms.server_code AS mcp_server_code,
@@ -66,6 +68,7 @@ public interface ToolDefinitionMapper {
                    td.retry_count,
                    td.requires_confirmation,
                    td.permission_level,
+                   td.side_effect_class,
                    td.status,
                    td.mcp_server_id,
                    ms.server_code AS mcp_server_code,

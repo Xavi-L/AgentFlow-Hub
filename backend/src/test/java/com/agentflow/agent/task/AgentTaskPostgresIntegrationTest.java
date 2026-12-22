@@ -111,6 +111,7 @@ class AgentTaskPostgresIntegrationTest {
 
     @BeforeEach
     void resetDatabaseAndFakes() {
+        jdbc.update("DELETE FROM policy_check_log");
         jdbc.update("DELETE FROM tool_call_log");
         jdbc.update("DELETE FROM rag_retrieval_hit");
         jdbc.update("DELETE FROM rag_retrieval_log");

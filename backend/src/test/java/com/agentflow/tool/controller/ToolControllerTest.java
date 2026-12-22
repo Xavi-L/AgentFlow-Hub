@@ -50,7 +50,10 @@ class ToolControllerTest {
                         .value(3))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[0].length()"
-                ).value(15))
+                ).value(16))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].sideEffectClass"
+                ).value("READ_ONLY"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[0].mcpServerCode"
                 ).value(nullValue()))
@@ -107,7 +110,7 @@ class ToolControllerTest {
                 ).doesNotExist())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[2].length()"
-                ).value(15))
+                ).value(16))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[2].id"
                 ).value("290000000000000001"))
@@ -153,7 +156,10 @@ class ToolControllerTest {
                         .value(1))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[0].length()"
-                ).value(15))
+                ).value(16))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+                        "$.data[0].sideEffectClass"
+                ).value("READ_ONLY"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
                         "$.data[0].type"
                 ).value("MCP"))

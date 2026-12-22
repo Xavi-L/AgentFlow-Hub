@@ -14,8 +14,16 @@ import java.util.Objects;
 /** Public, immutable Trace aggregate. All fields come from one database read snapshot. */
 public record PublicTaskTraceResponse(
         AgentTaskResponse task, JsonNode executionSnapshot, List<Step> steps,
-        List<SafeTaskEventResponse> events
+        List<SafeTaskEventResponse> events,
+        List<PolicyCheck> policyChecks
 ) {
+    public PublicTaskTraceResponse(
+            AgentTaskResponse task, JsonNode executionSnapshot, List<Step> steps,
+            List<SafeTaskEventResponse> events
+    ) {
+        this(task, executionSnapshot, steps, events, List.of());
+    }
+
     @JsonProperty("configuration")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public TaskConfigurationResponse configuration() { return task.configuration(); }
@@ -25,6 +33,7 @@ public record PublicTaskTraceResponse(
         executionSnapshot = copyJson(executionSnapshot, "executionSnapshot");
         steps = copy(steps, "steps");
         events = copy(events, "events");
+        policyChecks = copy(policyChecks, "policyChecks");
     }
 
     @Override
@@ -195,6 +204,23 @@ public record PublicTaskTraceResponse(
         @Override
         public JsonNode result() {
             return result == null ? null : result.deepCopy();
+        }
+    }
+
+    public record PolicyCheck(
+            String id,
+            String stepId,
+            String toolId,
+            String toolCode,
+            String policyVersion,
+            String decision,
+            List<String> policyCodes,
+            String safeReason,
+            String inputFingerprint,
+            OffsetDateTime createdAt
+    ) {
+        public PolicyCheck {
+            policyCodes = copy(policyCodes, "policyCodes");
         }
     }
 

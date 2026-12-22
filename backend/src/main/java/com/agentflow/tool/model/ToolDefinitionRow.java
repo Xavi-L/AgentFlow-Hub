@@ -14,6 +14,7 @@ public class ToolDefinitionRow {
     private Integer retryCount;
     private Boolean requiresConfirmation;
     private String permissionLevel;
+    private String sideEffectClass;
     private String status;
     private Long mcpServerId;
     private String mcpServerCode;
@@ -113,6 +114,14 @@ public class ToolDefinitionRow {
 
     public void setPermissionLevel(String permissionLevel) {
         this.permissionLevel = permissionLevel;
+    }
+
+    public String getSideEffectClass() {
+        return sideEffectClass;
+    }
+
+    public void setSideEffectClass(String sideEffectClass) {
+        this.sideEffectClass = sideEffectClass;
     }
 
     public String getStatus() {

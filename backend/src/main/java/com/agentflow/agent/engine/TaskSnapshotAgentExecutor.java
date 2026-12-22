@@ -697,6 +697,9 @@ public final class TaskSnapshotAgentExecutor {
             if (!"BUILTIN".equals(toolType) && !"MCP".equals(toolType)) {
                 throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen task tool type is unsupported");
             }
+            if (!com.agentflow.tool.ToolSideEffectClass.isValid(tool.effectiveSideEffectClass())) {
+                throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen task tool sideEffectClass is unsupported");
+            }
             if ("MCP".equals(toolType)) {
                 long serverId;
                 try {

@@ -123,6 +123,7 @@ class AgentExecutionTracePostgresIntegrationTest {
 
     @BeforeEach
     void resetDatabaseAndFakes() {
+        jdbc.update("DELETE FROM policy_check_log");
         jdbc.update("DELETE FROM tool_call_log");
         jdbc.update("DELETE FROM rag_retrieval_hit");
         jdbc.update("DELETE FROM rag_retrieval_log");
@@ -168,7 +169,7 @@ class AgentExecutionTracePostgresIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success",
                 Integer.class
-        )).isEqualTo(26);
+        )).isEqualTo(27);
         assertThat(jdbc.queryForObject(
                 """
                 SELECT count(*)

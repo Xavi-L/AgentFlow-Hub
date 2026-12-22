@@ -22,7 +22,8 @@ public record ToolDefinition(
         String status,
         Long mcpServerId,
         String mcpServerCode,
-        String mcpServerName
+        String mcpServerName,
+        String sideEffectClass
 ) {
     public ToolDefinition(
             Long id,
@@ -41,10 +42,40 @@ public record ToolDefinition(
     ) {
         this(id, toolCode, name, description, type, inputSchema, outputSchema, config,
                 timeoutMs, retryCount, requiresConfirmation, permissionLevel, status,
-                null, null, null);
+                null, null, null, ToolSideEffectClass.READ_ONLY.name());
+    }
+
+    public ToolDefinition(
+            Long id,
+            String toolCode,
+            String name,
+            String description,
+            String type,
+            JsonNode inputSchema,
+            JsonNode outputSchema,
+            JsonNode config,
+            int timeoutMs,
+            int retryCount,
+            boolean requiresConfirmation,
+            String permissionLevel,
+            String status,
+            Long mcpServerId,
+            String mcpServerCode,
+            String mcpServerName
+    ) {
+        this(id, toolCode, name, description, type, inputSchema, outputSchema, config,
+                timeoutMs, retryCount, requiresConfirmation, permissionLevel, status,
+                mcpServerId, mcpServerCode, mcpServerName, ToolSideEffectClass.READ_ONLY.name());
+    }
+
+    public String effectiveSideEffectClass() {
+        return sideEffectClass == null || sideEffectClass.isBlank()
+                ? ToolSideEffectClass.READ_ONLY.name()
+                : sideEffectClass;
     }
 
     public boolean readonly() {
-        return config != null && config.path("readonly").asBoolean(false);
+        return ToolSideEffectClass.READ_ONLY.name().equals(effectiveSideEffectClass())
+                && config != null && config.path("readonly").asBoolean(false);
     }
 }

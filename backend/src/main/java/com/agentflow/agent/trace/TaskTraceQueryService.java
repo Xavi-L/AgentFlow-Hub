@@ -18,8 +18,11 @@ import com.agentflow.agent.trace.repository.RagRetrievalLogMapper;
 import com.agentflow.common.error.BusinessException;
 import com.agentflow.common.error.ErrorCode;
 import com.agentflow.tool.model.ToolCallLogRecord;
+import com.agentflow.tool.policy.model.PolicyCheckLogRecord;
+import com.agentflow.tool.policy.repository.PolicyCheckLogMapper;
 import com.agentflow.tool.repository.ToolCallLogMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
@@ -27,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -46,6 +50,7 @@ public class TaskTraceQueryService {
     private final SafeTaskEventProjector eventProjector;
     private final AgentTaskResponseMapper taskResponseMapper;
     private final PublicTaskTraceProjector publicProjector;
+    private final PolicyCheckLogMapper policyCheckLogMapper;
 
     public TaskTraceQueryService(
             AgentTaskMapper taskMapper,
@@ -59,6 +64,25 @@ public class TaskTraceQueryService {
             SafeTaskEventProjector eventProjector,
             AgentTaskResponseMapper taskResponseMapper,
             PublicTaskTraceProjector publicProjector
+    ) {
+        this(taskMapper, stepMapper, llmCallMapper, ragRetrievalMapper, ragHitMapper, toolCallMapper,
+                objectMapper, eventMapper, eventProjector, taskResponseMapper, publicProjector, null);
+    }
+
+    @Autowired
+    public TaskTraceQueryService(
+            AgentTaskMapper taskMapper,
+            AgentStepMapper stepMapper,
+            LlmCallLogMapper llmCallMapper,
+            RagRetrievalLogMapper ragRetrievalMapper,
+            RagRetrievalHitLogMapper ragHitMapper,
+            ToolCallLogMapper toolCallMapper,
+            ObjectMapper objectMapper,
+            AgentTaskEventMapper eventMapper,
+            SafeTaskEventProjector eventProjector,
+            AgentTaskResponseMapper taskResponseMapper,
+            PublicTaskTraceProjector publicProjector,
+            PolicyCheckLogMapper policyCheckLogMapper
     ) {
         this.taskMapper = Objects.requireNonNull(taskMapper, "taskMapper must not be null");
         this.stepMapper = Objects.requireNonNull(stepMapper, "stepMapper must not be null");
@@ -74,6 +98,7 @@ public class TaskTraceQueryService {
         this.eventProjector = Objects.requireNonNull(eventProjector, "eventProjector must not be null");
         this.taskResponseMapper = Objects.requireNonNull(taskResponseMapper, "taskResponseMapper must not be null");
         this.publicProjector = Objects.requireNonNull(publicProjector, "publicProjector must not be null");
+        this.policyCheckLogMapper = policyCheckLogMapper;
     }
 
     @Transactional(
@@ -104,7 +129,8 @@ public class TaskTraceQueryService {
                 taskResponseMapper.toResponse(task),
                 projectedSnapshot,
                 publicProjector.steps(trace, projectedSnapshot),
-                eventMapper.selectByTaskIdAfterSequence(taskId, 0).stream().map(eventProjector::toResponse).toList()
+                eventMapper.selectByTaskIdAfterSequence(taskId, 0).stream().map(eventProjector::toResponse).toList(),
+                publicProjector.policyChecks(trace)
         );
     }
 
@@ -146,7 +172,42 @@ public class TaskTraceQueryService {
                     toolByStep.getOrDefault(step.getId(), List.of())
             ));
         }
-        return new TaskTraceView(taskId, task.getStatus(), resultSteps);
+        return new TaskTraceView(taskId, task.getStatus(), resultSteps, loadPolicyChecks(taskId));
+    }
+
+    private List<TaskTraceView.PolicyCheck> loadPolicyChecks(long taskId) {
+        if (policyCheckLogMapper == null) {
+            return List.of();
+        }
+        List<PolicyCheckLogRecord> rows = policyCheckLogMapper.selectByTaskIdOrdered(taskId);
+        List<TaskTraceView.PolicyCheck> checks = new ArrayList<>(rows.size());
+        for (PolicyCheckLogRecord row : rows) {
+            checks.add(new TaskTraceView.PolicyCheck(
+                    row.getId(),
+                    row.getStepId(),
+                    row.getToolId(),
+                    row.getToolCode(),
+                    row.getPolicyVersion(),
+                    row.getDecision(),
+                    parseStringList(row.getPolicyCodesJson(), "policy_check_log.policy_codes"),
+                    row.getSafeReason(),
+                    row.getInputFingerprint(),
+                    row.getCreatedAt()
+            ));
+        }
+        return checks;
+    }
+
+    private List<String> parseStringList(String serialized, String label) {
+        try {
+            List<String> parsed = objectMapper.readValue(
+                    Objects.requireNonNull(serialized, label + " is unexpectedly null"),
+                    new TypeReference<List<String>>() { }
+            );
+            return parsed == null ? List.of() : parsed;
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException(label + " is invalid", ex);
+        }
     }
 
     private Map<Long, List<TaskTraceView.LlmCall>> groupLlmCalls(long taskId) {

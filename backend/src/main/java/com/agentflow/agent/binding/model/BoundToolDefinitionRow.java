@@ -15,6 +15,8 @@ public class BoundToolDefinitionRow {
     private Integer mcpServerTimeoutMs;
     private Integer retryCount;
     private Boolean requiresConfirmation;
+    private String permissionLevel;
+    private String sideEffectClass;
 
     public Long getToolId() { return toolId; }
     public void setToolId(Long toolId) { this.toolId = toolId; }
@@ -44,4 +46,8 @@ public class BoundToolDefinitionRow {
     public void setRequiresConfirmation(Boolean requiresConfirmation) {
         this.requiresConfirmation = requiresConfirmation;
     }
+    public String getPermissionLevel() { return permissionLevel; }
+    public void setPermissionLevel(String permissionLevel) { this.permissionLevel = permissionLevel; }
+    public String getSideEffectClass() { return sideEffectClass; }
+    public void setSideEffectClass(String sideEffectClass) { this.sideEffectClass = sideEffectClass; }
 }

@@ -158,6 +158,7 @@ public enum ErrorCode {
             409
     ),
     TOOL_ARGUMENT_INVALID("TOOL_ARGUMENT_INVALID", "Tool arguments are invalid", 400),
+    TOOL_POLICY_BLOCKED("TOOL_POLICY_BLOCKED", "Tool invocation was blocked by policy", 403),
     TOOL_NOT_FOUND("TOOL_NOT_FOUND", "Tool is not found", 404),
     TOOL_EXECUTION_FAILED("TOOL_EXECUTION_FAILED", "Tool execution failed", 500),
     KNOWLEDGE_DOCUMENT_FILE_REQUIRED("KNOWLEDGE_DOCUMENT_FILE_REQUIRED", "A document file is required", 400),

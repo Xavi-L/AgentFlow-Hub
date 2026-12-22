@@ -117,7 +117,10 @@ public record AgentTaskExecutionSnapshot(
             int timeoutMs,
             @JsonInclude(JsonInclude.Include.NON_NULL) String toolType,
             @JsonInclude(JsonInclude.Include.NON_NULL) String mcpServerId,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String mcpServerCode
+            @JsonInclude(JsonInclude.Include.NON_NULL) String mcpServerCode,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String sideEffectClass,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean requiresConfirmation,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String permissionLevel
     ) {
         public ToolSnapshot {
             if (inputSchema == null || !inputSchema.isObject()) {
@@ -137,11 +140,41 @@ public record AgentTaskExecutionSnapshot(
                 int timeoutMs
         ) {
             this(toolId, toolCode, name, description, inputSchema, inputSchemaHash,
-                    implementationVersion, timeoutMs, null, null, null);
+                    implementationVersion, timeoutMs, null, null, null, null, null, null);
+        }
+
+        public ToolSnapshot(
+                String toolId,
+                String toolCode,
+                String name,
+                String description,
+                JsonNode inputSchema,
+                String inputSchemaHash,
+                String implementationVersion,
+                int timeoutMs,
+                String toolType,
+                String mcpServerId,
+                String mcpServerCode
+        ) {
+            this(toolId, toolCode, name, description, inputSchema, inputSchemaHash,
+                    implementationVersion, timeoutMs, toolType, mcpServerId, mcpServerCode,
+                    null, null, null);
         }
 
         public String effectiveToolType() {
             return toolType == null || toolType.isBlank() ? "BUILTIN" : toolType;
+        }
+
+        public String effectiveSideEffectClass() {
+            return sideEffectClass == null || sideEffectClass.isBlank() ? "READ_ONLY" : sideEffectClass;
+        }
+
+        public boolean effectiveRequiresConfirmation() {
+            return Boolean.TRUE.equals(requiresConfirmation);
+        }
+
+        public String effectivePermissionLevel() {
+            return permissionLevel == null || permissionLevel.isBlank() ? "MEDIUM" : permissionLevel;
         }
 
         @Override

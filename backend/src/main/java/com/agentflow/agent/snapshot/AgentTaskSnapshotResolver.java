@@ -22,6 +22,7 @@ import com.agentflow.agent.snapshot.AgentTaskExecutionSnapshot.ToolSnapshot;
 import com.agentflow.common.error.BusinessException;
 import com.agentflow.common.error.ErrorCode;
 import com.agentflow.knowledge.readiness.KnowledgeReadConfiguration;
+import com.agentflow.tool.ToolSideEffectClass;
 import com.agentflow.tool.adapter.mcp.McpToolSchemaValidator;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -315,6 +316,12 @@ public class AgentTaskSnapshotResolver {
                         || !IMPLEMENTATION_VERSION.equals(configuredVersion.textValue()))) {
                     throw invalidBinding("Tool implementation version is unsupported");
                 }
+                String sideEffectClass = row.getSideEffectClass() == null || row.getSideEffectClass().isBlank()
+                        ? ToolSideEffectClass.READ_ONLY.name()
+                        : row.getSideEffectClass();
+                String permissionLevel = row.getPermissionLevel() == null || row.getPermissionLevel().isBlank()
+                        ? "MEDIUM"
+                        : row.getPermissionLevel();
                 return new ToolSnapshot(
                         String.valueOf(row.getToolId()),
                         row.getToolCode(),
@@ -326,7 +333,10 @@ public class AgentTaskSnapshotResolver {
                         row.getTimeoutMs(),
                         "BUILTIN",
                         null,
-                        null
+                        null,
+                        sideEffectClass,
+                        Boolean.TRUE.equals(row.getRequiresConfirmation()),
+                        permissionLevel
                 );
             }
             if ("MCP".equals(type)) {
@@ -373,6 +383,12 @@ public class AgentTaskSnapshotResolver {
         if (row.getMcpServerTimeoutMs() != null && row.getMcpServerTimeoutMs() > 0) {
             timeoutMs = Math.min(timeoutMs, row.getMcpServerTimeoutMs());
         }
+        String sideEffectClass = row.getSideEffectClass() == null || row.getSideEffectClass().isBlank()
+                ? ToolSideEffectClass.READ_ONLY.name()
+                : row.getSideEffectClass();
+        String permissionLevel = row.getPermissionLevel() == null || row.getPermissionLevel().isBlank()
+                ? "MEDIUM"
+                : row.getPermissionLevel();
         return new ToolSnapshot(
                 String.valueOf(row.getToolId()),
                 row.getToolCode(),
@@ -384,7 +400,10 @@ public class AgentTaskSnapshotResolver {
                 timeoutMs,
                 "MCP",
                 String.valueOf(row.getMcpServerId()),
-                row.getMcpServerCode()
+                row.getMcpServerCode(),
+                sideEffectClass,
+                Boolean.TRUE.equals(row.getRequiresConfirmation()),
+                permissionLevel
         );
     }
 

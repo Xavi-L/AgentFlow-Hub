@@ -8,6 +8,11 @@ import com.agentflow.common.error.BusinessException;
 import com.agentflow.common.error.ErrorCode;
 import com.agentflow.tool.adapter.mcp.McpToolExecutor;
 import com.agentflow.tool.adapter.mcp.McpToolExecutor.McpExecutionTarget;
+import com.agentflow.tool.policy.PolicyCheckLogService;
+import com.agentflow.tool.policy.ToolPolicyBlockedException;
+import com.agentflow.tool.policy.ToolPolicyDecision;
+import com.agentflow.tool.policy.ToolPolicyEvaluation;
+import com.agentflow.tool.policy.ToolPolicyEvaluator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.time.Clock;
@@ -38,6 +43,8 @@ public class DefaultToolRuntime implements ToolRuntime {
     private final ToolExecutorRouter toolExecutorRouter;
     private final McpToolExecutor mcpToolExecutor;
     private final ToolCallLogService toolCallLogService;
+    private final ToolPolicyEvaluator toolPolicyEvaluator;
+    private final PolicyCheckLogService policyCheckLogService;
     private final Clock clock;
     private final TaskExternalCallDeadline externalCalls;
 
@@ -50,7 +57,8 @@ public class DefaultToolRuntime implements ToolRuntime {
     ) {
         this(toolDefinitionService, toolArgumentValidator,
                 new ToolExecutorRouter(builtinToolExecutor, null), null,
-                toolCallLogService, clock, new TaskExternalCallDeadline(new TaskExecutionProperties()));
+                toolCallLogService, new ToolPolicyEvaluator(), null, clock,
+                new TaskExternalCallDeadline(new TaskExecutionProperties()));
     }
 
     public DefaultToolRuntime(ToolDefinitionService toolDefinitionService,
@@ -58,14 +66,23 @@ public class DefaultToolRuntime implements ToolRuntime {
             ToolCallLogService toolCallLogService, Clock clock, TaskExternalCallDeadline externalCalls) {
         this(toolDefinitionService, toolArgumentValidator,
                 new ToolExecutorRouter(builtinToolExecutor, null), null,
-                toolCallLogService, clock, externalCalls);
+                toolCallLogService, new ToolPolicyEvaluator(), null, clock, externalCalls);
+    }
+
+    public DefaultToolRuntime(ToolDefinitionService toolDefinitionService,
+            ToolArgumentValidator toolArgumentValidator, ToolExecutorRouter toolExecutorRouter,
+            McpToolExecutor mcpToolExecutor, ToolCallLogService toolCallLogService, Clock clock,
+            TaskExternalCallDeadline externalCalls) {
+        this(toolDefinitionService, toolArgumentValidator, toolExecutorRouter, mcpToolExecutor,
+                toolCallLogService, new ToolPolicyEvaluator(), null, clock, externalCalls);
     }
 
     @Autowired
     public DefaultToolRuntime(ToolDefinitionService toolDefinitionService,
             ToolArgumentValidator toolArgumentValidator, ToolExecutorRouter toolExecutorRouter,
-            McpToolExecutor mcpToolExecutor, ToolCallLogService toolCallLogService, Clock clock,
-            TaskExternalCallDeadline externalCalls) {
+            McpToolExecutor mcpToolExecutor, ToolCallLogService toolCallLogService,
+            ToolPolicyEvaluator toolPolicyEvaluator, PolicyCheckLogService policyCheckLogService,
+            Clock clock, TaskExternalCallDeadline externalCalls) {
         this.externalCalls = Objects.requireNonNull(externalCalls);
         this.toolDefinitionService = Objects.requireNonNull(
                 toolDefinitionService,
@@ -84,6 +101,11 @@ public class DefaultToolRuntime implements ToolRuntime {
                 toolCallLogService,
                 "toolCallLogService must not be null"
         );
+        this.toolPolicyEvaluator = Objects.requireNonNull(
+                toolPolicyEvaluator,
+                "toolPolicyEvaluator must not be null"
+        );
+        this.policyCheckLogService = policyCheckLogService;
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
@@ -114,11 +136,17 @@ public class DefaultToolRuntime implements ToolRuntime {
                     "Tool is not uniquely present in the execution snapshot");
         }
         ToolDefinition current = toolDefinitionService.findActiveById(command.toolId()).orElse(null);
-        resolveTaskTool(current, matches.getFirst());
+        ToolSnapshot frozen = matches.getFirst();
+        resolveTaskTool(current, frozen);
         try {
-            toolArgumentValidator.validate(matches.getFirst().inputSchema(), command.arguments());
+            toolArgumentValidator.validate(frozen.inputSchema(), command.arguments());
         } catch (ToolArgumentValidationException ex) {
             throw new BusinessException(ErrorCode.TOOL_ARGUMENT_INVALID);
+        }
+        ToolPolicyEvaluation evaluation = toolPolicyEvaluator.evaluate(current, frozen, command.arguments());
+        if (evaluation.decision() == ToolPolicyDecision.BLOCK
+                || evaluation.decision() == ToolPolicyDecision.REQUIRE_APPROVAL) {
+            throw new ToolPolicyBlockedException(evaluation);
         }
         checkTaskBoundary(command);
     }
@@ -237,6 +265,24 @@ public class DefaultToolRuntime implements ToolRuntime {
             throw ex;
         }
 
+        // Policy evaluation strictly follows hard validation and precedes executor invocation.
+        ToolPolicyEvaluation evaluation = toolPolicyEvaluator.evaluate(current, frozen, command.arguments());
+        if (policyCheckLogService != null) {
+            policyCheckLogService.recordIndependent(
+                    command.taskId(),
+                    command.stepId(),
+                    executionTool.id(),
+                    executionTool.toolCode(),
+                    evaluation
+            );
+        }
+        if (evaluation.decision() == ToolPolicyDecision.BLOCK
+                || evaluation.decision() == ToolPolicyDecision.REQUIRE_APPROVAL) {
+            ToolPolicyBlockedException blocked = new ToolPolicyBlockedException(evaluation);
+            rejectTask(executionTool, command, blocked, startedAt, startedNanos);
+            throw blocked;
+        }
+
         Long callId = toolCallLogService.recordRunning(executionTool, command, startedAt);
         BuiltinToolHandler.HandlerResult handlerResult;
         try {
@@ -328,13 +374,19 @@ public class DefaultToolRuntime implements ToolRuntime {
         }
         String expectedHandler = TASK_HANDLERS.get(frozen.toolCode());
         JsonNode config = current.config();
+        String effectiveSideEffect = current.effectiveSideEffectClass();
+        boolean readonlyFlag = config != null && config.isObject() && config.path("readonly").asBoolean(false);
+        boolean sideEffectConsistent = ToolSideEffectClass.READ_ONLY.name().equals(effectiveSideEffect)
+                ? readonlyFlag
+                : !readonlyFlag;
         if (!"BUILTIN".equals(current.type())
                 || !current.toolCode().equals(frozen.toolCode())
                 || expectedHandler == null
                 || config == null || !config.isObject()
                 || !expectedHandler.equals(config.path("handler").asText())
-                || !config.path("readonly").asBoolean(false)
-                || current.requiresConfirmation()
+                || !effectiveSideEffect.equals(frozen.effectiveSideEffectClass())
+                || !sideEffectConsistent
+                || current.requiresConfirmation() != frozen.effectiveRequiresConfirmation()
                 || current.timeoutMs() <= 0 || frozen.timeoutMs() <= 0
                 || !"builtin-v1".equals(frozen.implementationVersion())
                 || (config.has("implementationVersion")
@@ -366,13 +418,14 @@ public class DefaultToolRuntime implements ToolRuntime {
         if (handler != null) {
             config.put("handler", handler);
         }
-        config.put("readonly", true);
+        config.put("readonly", ToolSideEffectClass.READ_ONLY.name().equals(frozen.effectiveSideEffectClass()));
         config.put("implementationVersion", frozen.implementationVersion());
         int timeoutMs = current == null ? frozen.timeoutMs()
                 : Math.min(frozen.timeoutMs(), current.timeoutMs());
         return new ToolDefinition(toolId, frozen.toolCode(), frozen.name(), frozen.description(),
                 "BUILTIN", frozen.inputSchema(), JsonNodeFactory.instance.objectNode(), config,
-                timeoutMs, 0, false, "MEDIUM", "ACTIVE");
+                timeoutMs, 0, frozen.effectiveRequiresConfirmation(), frozen.effectivePermissionLevel(), "ACTIVE",
+                null, null, null, frozen.effectiveSideEffectClass());
     }
 
     private static ToolDefinition mcpFrozenDefinition(
@@ -419,7 +472,10 @@ public class DefaultToolRuntime implements ToolRuntime {
                                                      long startedNanos) {
         String code;
         String message;
-        if (failure instanceof BusinessException business) {
+        if (failure instanceof ToolPolicyBlockedException blocked) {
+            code = blocked.getErrorCode().getCode();
+            message = blocked.evaluation().safeReason();
+        } else if (failure instanceof BusinessException business) {
             code = business.getErrorCode().getCode();
             message = business.getErrorCode().getMessage();
         } else if (failure instanceof ToolTaskExecutionException task) {

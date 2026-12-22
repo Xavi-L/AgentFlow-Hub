@@ -76,7 +76,10 @@ public class ToolDefinitionService {
                 Objects.requireNonNull(row.getStatus(), "persisted tool status must not be null"),
                 row.getMcpServerId(),
                 row.getMcpServerCode(),
-                row.getMcpServerName()
+                row.getMcpServerName(),
+                row.getSideEffectClass() == null || row.getSideEffectClass().isBlank()
+                        ? ToolSideEffectClass.READ_ONLY.name()
+                        : row.getSideEffectClass()
         );
     }
 

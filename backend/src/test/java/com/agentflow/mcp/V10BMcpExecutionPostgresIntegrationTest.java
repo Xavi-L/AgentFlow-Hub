@@ -171,6 +171,7 @@ class V10BMcpExecutionPostgresIntegrationTest {
     void setUp() throws Exception {
         demoPost("/_test/reset", Map.of());
         jdbc.execute("TRUNCATE agent_app, knowledge_base CASCADE");
+        jdbc.update("DELETE FROM policy_check_log");
         jdbc.update("DELETE FROM tool_call_log");
         jdbc.update("DELETE FROM tool_definition WHERE type = 'MCP'");
         jdbc.update("DELETE FROM mcp_server");

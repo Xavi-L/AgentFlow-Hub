@@ -33,6 +33,7 @@ public interface TaskRecoveryMapper {
                 OR EXISTS (SELECT 1 FROM llm_call_log WHERE task_id = #{taskId})
                 OR EXISTS (SELECT 1 FROM rag_retrieval_log WHERE task_id = #{taskId})
                 OR EXISTS (SELECT 1 FROM tool_call_log WHERE task_id = #{taskId})
+                OR EXISTS (SELECT 1 FROM policy_check_log WHERE task_id = #{taskId})
                 OR EXISTS (SELECT 1 FROM agent_task_event
                            WHERE task_id = #{taskId} AND event_type <> 'TASK_CREATED')
             """)
