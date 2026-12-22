@@ -22,6 +22,7 @@ public class AgentExecutionPolicyProperties {
     private Set<@NotBlank String> jsonObjectModels = Set.of();
     private Set<@NotBlank String> jsonSchemaModels = Set.of();
     private Set<@NotBlank String> thinkingDisabledModels = Set.of();
+    private Set<@NotBlank String> nativeToolCallingModels = Set.of();
 
     public int getMaxOutputTokens() { return maxOutputTokens; }
     public void setMaxOutputTokens(int value) { maxOutputTokens = value; }
@@ -33,4 +34,6 @@ public class AgentExecutionPolicyProperties {
     public void setJsonSchemaModels(Set<String> value) { jsonSchemaModels = Set.copyOf(value); }
     public Set<String> getThinkingDisabledModels() { return thinkingDisabledModels; }
     public void setThinkingDisabledModels(Set<String> value) { thinkingDisabledModels = Set.copyOf(value); }
+    public Set<String> getNativeToolCallingModels() { return nativeToolCallingModels; }
+    public void setNativeToolCallingModels(Set<String> value) { nativeToolCallingModels = Set.copyOf(value); }
 }

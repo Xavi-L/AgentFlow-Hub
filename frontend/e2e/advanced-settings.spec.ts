@@ -82,7 +82,7 @@ test('advanced settings validate platform and reserve limits, persist overrides,
   await fillBase(page, `Advanced inheritance ${Date.now()}`)
   const options = await get(page, `/agents/execution-options?modelName=${MODEL}`)
   expect(options.policyVersion).toBe('agent-execution-policy-v1')
-  expect(options.capabilities).toEqual({ jsonObject: true, jsonSchema: true, disableThinking: true })
+  expect(options.capabilities).toEqual({ jsonObject: true, jsonSchema: true, disableThinking: true, nativeToolCalling: false })
   let creates = 0
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/api/v1/agents')) creates++ })
   await page.locator('#agent-decisionMaxOutputTokens').fill(String(options.limits.maxOutputTokens + 1))
@@ -143,7 +143,7 @@ test('model capability switching rejects incompatible drafts and ignores a late 
   await expect(page.locator('#agent-decisionResponseFormat option[value="JSON_SCHEMA"]')).toBeDisabled()
   await expect(page.locator('#agent-thinkingMode option[value="DISABLED"]')).toBeDisabled()
   const unsupported = await get(page, `/agents/execution-options?modelName=${UNKNOWN_MODEL}`)
-  expect(unsupported.capabilities).toEqual({ jsonObject: false, jsonSchema: false, disableThinking: false })
+  expect(unsupported.capabilities).toEqual({ jsonObject: false, jsonSchema: false, disableThinking: false, nativeToolCalling: false })
   let release!: () => void, fetched!: () => void, delivered!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
   const captured = new Promise<void>(resolve => { fetched = resolve })

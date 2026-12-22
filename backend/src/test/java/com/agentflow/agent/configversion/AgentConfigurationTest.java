@@ -79,6 +79,29 @@ class AgentConfigurationTest {
         assertThat(TaskConfigurationResponse.from(task)).isNull();
     }
 
+    @Test void decisionProtocolModePreservesLegacyFiveFieldHashWhenNullAndDifferentiatesExplicitModes() throws Exception {
+        var inherited = configuration("system", List.of(), List.of());
+        var strict = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, "STRICT_JSON"),
+                List.of(), List.of());
+        var nativeMode = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, "NATIVE_TOOL_CALL"),
+                List.of(), List.of());
+
+        assertThat(json.valueToTree(inherited).path("executionSettingsOverrides")).hasSize(5);
+        assertThat(json.valueToTree(strict).path("executionSettingsOverrides")).hasSize(6);
+        assertThat(json.valueToTree(nativeMode).path("executionSettingsOverrides").path("decisionProtocolMode").asText())
+                .isEqualTo("NATIVE_TOOL_CALL");
+        assertThat(hash(inherited)).isNotEqualTo(hash(strict));
+        assertThat(hash(strict)).isNotEqualTo(hash(nativeMode));
+        assertThat(nativeMode.toExecutionAgent(9, "ACTIVE").getDecisionProtocolMode()).isEqualTo("NATIVE_TOOL_CALL");
+
+        String legacyJson = json.writeValueAsString(inherited);
+        AgentConfiguration decoded = json.readValue(legacyJson, AgentConfiguration.class);
+        assertThat(decoded.executionSettingsOverrides().decisionProtocolMode()).isNull();
+        assertThat(decoded.toExecutionAgent(9, "ACTIVE").getDecisionProtocolMode()).isNull();
+    }
+
     private String hash(AgentConfiguration config) { return ConfigCanonicalJson.sha256(json.valueToTree(config)); }
     private AgentConfiguration configuration(String prompt, List<AgentConfiguration.KnowledgeBinding> kb,
             List<AgentConfiguration.ToolBinding> tools) {

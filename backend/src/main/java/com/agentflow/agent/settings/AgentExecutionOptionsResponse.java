@@ -15,9 +15,31 @@ public record AgentExecutionOptionsResponse(
             @JsonInclude(JsonInclude.Include.ALWAYS) Integer finalMaxOutputTokens,
             String decisionResponseFormat,
             String thinkingMode,
-            int modelCallTimeoutSeconds
-    ) { }
+            int modelCallTimeoutSeconds,
+            String decisionProtocolMode
+    ) {
+        public Defaults(
+                int decisionMaxOutputTokens,
+                Integer finalMaxOutputTokens,
+                String decisionResponseFormat,
+                String thinkingMode,
+                int modelCallTimeoutSeconds
+        ) {
+            this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
+                    thinkingMode, modelCallTimeoutSeconds, AgentExecutionSettingsPolicy.STRICT_JSON);
+        }
+    }
 
     public record Limits(int maxOutputTokens, int maxModelCallTimeoutSeconds) { }
-    public record Capabilities(boolean jsonObject, boolean jsonSchema, boolean disableThinking) { }
+
+    public record Capabilities(
+            boolean jsonObject,
+            boolean jsonSchema,
+            boolean disableThinking,
+            boolean nativeToolCalling
+    ) {
+        public Capabilities(boolean jsonObject, boolean jsonSchema, boolean disableThinking) {
+            this(jsonObject, jsonSchema, disableThinking, false);
+        }
+    }
 }

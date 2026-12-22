@@ -25,6 +25,7 @@ const effectiveTimeout = computed(() => options.value ? props.draft.modelCallTim
   ? Number(props.draft.modelCallTimeoutSeconds) : options.value.defaults.modelCallTimeoutSeconds : undefined)
 const formats = { PROMPT_ONLY: '提示词约束', JSON_OBJECT: 'JSON 模式', JSON_SCHEMA: 'JSON Schema' }
 const thinking = { PROVIDER_DEFAULT: '遵循模型默认', DISABLED: '关闭思考' }
+const protocols = { STRICT_JSON: '严格 JSON', NATIVE_TOOL_CALL: '原生 Tool Calling' }
 const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens == null ? '自动（按最终回答预留）' : `${options.value.defaults.finalMaxOutputTokens} tokens`)
 </script>
 
@@ -44,7 +45,7 @@ const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens
     <p v-else-if="!options" class="muted">填写模型名称后，将读取高级设置的默认值与允许范围。</p>
     <p v-if="advancedError" class="error" role="alert">{{ advancedError }}</p>
     <details class="agent-advanced" data-testid="agent-advanced">
-      <summary>高级执行设置 <span class="muted">单次输出、格式、思考与超时</span></summary>
+      <summary>高级执行设置 <span class="muted">单次输出、决策协议、格式、思考与超时</span></summary>
       <p class="muted form-hint">留空或选择“继承部署默认”可跟随平台配置。创建任务时会固定当时的有效设置，修改 Agent 只影响之后创建的任务。</p>
       <div class="field-grid">
         <div>
@@ -56,6 +57,15 @@ const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens
           <label for="agent-finalMaxOutputTokens">最终回答输出上限（tokens）</label>
           <input id="agent-finalMaxOutputTokens" v-model="draft.finalMaxOutputTokens" inputmode="numeric" placeholder="留空继承部署默认" aria-describedby="hint-final-output">
           <small id="hint-final-output" class="muted">{{ source(draft.finalMaxOutputTokens) }}<template v-if="options"> · 部署默认 {{ finalDefault }} · 平台上限 {{ options.limits.maxOutputTokens }}</template>。自定义值须不低于预留预算<template v-if="reserve !== undefined"> {{ reserve }} tokens</template>。</small>
+        </div>
+        <div>
+          <label for="agent-decisionProtocolMode">决策协议模式</label>
+          <select id="agent-decisionProtocolMode" v-model="draft.decisionProtocolMode" aria-describedby="hint-protocol-mode">
+            <option value="">继承部署默认</option>
+            <option value="STRICT_JSON">严格 JSON</option>
+            <option value="NATIVE_TOOL_CALL" :disabled="!options?.capabilities.nativeToolCalling">原生 Tool Calling{{ !options?.capabilities.nativeToolCalling ? '（当前未验证支持）' : '' }}</option>
+          </select>
+          <small id="hint-protocol-mode" class="muted">{{ source(draft.decisionProtocolMode) }}<template v-if="options"> · 部署默认：{{ protocols[options.defaults.decisionProtocolMode] }}</template>。原生 Tool Calling 仅对部署白名单已验证的模型开放，且始终经由平台受控 ToolRuntime 执行。</small>
         </div>
         <div>
           <label for="agent-decisionResponseFormat">决策输出格式</label>
@@ -85,6 +95,7 @@ const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens
         <dl><div><dt>单次决策输出上限</dt><dd>{{ effectiveDecision }} tokens（{{ source(draft.decisionMaxOutputTokens) }}）</dd></div>
           <div><dt>最终回答输出上限</dt><dd>{{ effectiveFinal }} tokens（{{ source(draft.finalMaxOutputTokens) }}）</dd></div>
           <div><dt>最终回答预留预算</dt><dd>{{ reserve }} tokens</dd></div>
+          <div><dt>决策协议模式</dt><dd>{{ protocols[draft.decisionProtocolMode || options.defaults.decisionProtocolMode] }}（{{ source(draft.decisionProtocolMode) }}）</dd></div>
           <div><dt>决策格式 / 思考策略</dt><dd>{{ formats[draft.decisionResponseFormat || options.defaults.decisionResponseFormat] }} / {{ thinking[draft.thinkingMode || options.defaults.thinkingMode] }}</dd></div>
           <div><dt>单次模型调用 / 任务总超时</dt><dd>{{ effectiveTimeout }} 秒 / {{ draft.timeoutSeconds }} 秒</dd></div></dl>
         <p class="muted">以上为配置上限。每次实际输出额度仍受任务剩余总预算、上下文空间和最终回答预留限制。提高输出上限会消耗更多预算与时间。</p>

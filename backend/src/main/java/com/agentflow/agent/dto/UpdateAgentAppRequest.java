@@ -30,14 +30,26 @@ public record UpdateAgentAppRequest(
         Integer finalMaxOutputTokens,
         String decisionResponseFormat,
         String thinkingMode,
-        Integer modelCallTimeoutSeconds
+        Integer modelCallTimeoutSeconds,
+        String decisionProtocolMode
 ) {
     /** Source compatibility for callers that inherit all advanced settings. */
     public UpdateAgentAppRequest(Set<String> presentFields, String name, String description, String systemPrompt, String modelProvider, String modelName,
             BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
             Integer maxTokens, Integer timeoutSeconds) {
         this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
-                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null);
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null, null);
+    }
+
+    /** Source compatibility for V51 callers before decisionProtocolMode existed. */
+    public UpdateAgentAppRequest(Set<String> presentFields, String name, String description, String systemPrompt, String modelProvider, String modelName,
+            BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
+            Integer maxTokens, Integer timeoutSeconds, Integer decisionMaxOutputTokens,
+            Integer finalMaxOutputTokens, String decisionResponseFormat, String thinkingMode,
+            Integer modelCallTimeoutSeconds) {
+        this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null);
     }
 
     static final Set<String> CONFIG_FIELDS = Set.of(
@@ -56,7 +68,8 @@ public record UpdateAgentAppRequest(
             "finalMaxOutputTokens",
             "decisionResponseFormat",
             "thinkingMode",
-            "modelCallTimeoutSeconds"
+            "modelCallTimeoutSeconds",
+            "decisionProtocolMode"
     );
 
     public UpdateAgentAppRequest {
@@ -119,4 +132,5 @@ public record UpdateAgentAppRequest(
     public boolean decisionResponseFormatPresent() { return presentFields.contains("decisionResponseFormat"); }
     public boolean thinkingModePresent() { return presentFields.contains("thinkingMode"); }
     public boolean modelCallTimeoutSecondsPresent() { return presentFields.contains("modelCallTimeoutSeconds"); }
+    public boolean decisionProtocolModePresent() { return presentFields.contains("decisionProtocolMode"); }
 }

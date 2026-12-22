@@ -87,3 +87,19 @@ export function toolSourceLabel(source: ToolSourceInfo): string {
   }
   return 'BUILTIN'
 }
+
+export function extractDecisionProtocolMode(executionSnapshot: Json | null | undefined): string {
+  if (executionSnapshot === null || typeof executionSnapshot !== 'object' || Array.isArray(executionSnapshot)) {
+    return 'STRICT_JSON'
+  }
+  const settings = (executionSnapshot as { [key: string]: Json }).executionSettings
+  if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) {
+    return 'STRICT_JSON'
+  }
+  const mode = nonEmptyString((settings as { [key: string]: Json }).decisionProtocolMode)
+  return mode === 'NATIVE_TOOL_CALL' ? 'NATIVE_TOOL_CALL' : 'STRICT_JSON'
+}
+
+export function decisionProtocolLabel(mode: string): string {
+  return mode === 'NATIVE_TOOL_CALL' ? '原生 Tool Calling (NATIVE_TOOL_CALL)' : '严格 JSON (STRICT_JSON)'
+}

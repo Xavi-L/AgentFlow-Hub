@@ -1,0 +1,76 @@
+{
+  "slice": "V1.1-A",
+  "date": "2026-12-22",
+  "realHybridNativeToolCall": {
+    "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v11a-real.wQM6NX",
+    "model": "glm-5.2",
+    "embeddingModel": "text-embedding-v4",
+    "decisionProtocolMode": "NATIVE_TOOL_CALL",
+    "taskId": "2135373739084636162",
+    "status": "COMPLETED",
+    "terminationReason": "ANSWERED",
+    "decisionCount": 4,
+    "finalCount": 1,
+    "totalTokens": 10152,
+    "tokenUsageQuality": "EXACT",
+    "executedTools": [
+      {"toolCode": "order_query", "toolType": "BUILTIN", "status": "SUCCESS", "retryCount": 0},
+      {"toolCode": "payment_log_query", "toolType": "BUILTIN", "status": "SUCCESS", "retryCount": 0},
+      {"toolCode": "mcp__demo_pay__payment_channel_status_query", "toolType": "MCP", "mcpServerCode": "demo_pay", "status": "SUCCESS", "retryCount": 0}
+    ],
+    "citations": ["S1"],
+    "checksPassed": 10,
+    "checksTotal": 10
+  },
+  "v03EvaluationAbComparison": {
+    "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v11a-eval-ab.qTjZtU",
+    "dataset": "eval/payment-diagnosis-v1",
+    "plannedCasesPerArm": 12,
+    "model": "glm-5.2",
+    "leftStrictJson": {
+      "runId": "188e96d2-76d7-4e14-b426-10efb8c01778",
+      "reportHash": "93e7e0052dfee5f649c70535285fe4f1b8dfb01384e68506cd058bf0c0c14d03",
+      "terminal": 12,
+      "completed": 11,
+      "expectedFailed": 1,
+      "expectedBehaviorPass": 2,
+      "behaviorCoverage": "11/12",
+      "qualityCoverage": "0/11",
+      "hitAtK": 1.0,
+      "mrrAtK": 0.8194444444444444,
+      "observedTokens": 39473,
+      "usageExactCount": 12
+    },
+    "rightNativeToolCall": {
+      "runId": "d287dde8-d787-451f-8136-ff325a192d4e",
+      "reportHash": "0a47d8e1e96b07f5c2fc501c79f95a1d52b5822a74d11f75123c18483cc6b8b5",
+      "terminal": 12,
+      "completed": 11,
+      "expectedFailed": 1,
+      "expectedBehaviorPass": 3,
+      "behaviorCoverage": "12/12",
+      "qualityCoverage": "0/11",
+      "hitAtK": 1.0,
+      "mrrAtK": 0.8194444444444444,
+      "observedTokens": 44770,
+      "usageExactCount": 12
+    },
+    "compare": {
+      "schemaVersion": "agent-eval-compare-v1",
+      "changedPaths": ["configuration.executionSettings.decisionProtocolMode"],
+      "actualDifferences": [
+        {"path": "configuration.executionSettings.decisionProtocolMode", "left": "STRICT_JSON", "right": "NATIVE_TOOL_CALL"}
+      ],
+      "unexpectedDifferences": [],
+      "comparability": "NOT_COMPARABLE",
+      "conclusion": "NO_QUALITY_IMPROVEMENT_CONCLUSION",
+      "missingConditions": [
+        "left:COVERAGE_INCOMPLETE:N_behaviorScored",
+        "left:COVERAGE_INCOMPLETE:N_qualityScored",
+        "left:FOUR_DIMENSION_HUMAN_COVERAGE_INCOMPLETE",
+        "right:COVERAGE_INCOMPLETE:N_qualityScored",
+        "right:FOUR_DIMENSION_HUMAN_COVERAGE_INCOMPLETE"
+      ]
+    }
+  }
+}

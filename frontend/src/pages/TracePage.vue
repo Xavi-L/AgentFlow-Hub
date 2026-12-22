@@ -5,7 +5,7 @@ import 'element-plus/theme-chalk/el-tabs.css'
 import 'element-plus/theme-chalk/el-tab-pane.css'
 import { useRoute } from 'vue-router'
 import { api } from '../lib/api'
-import { extractSnapshotTools, resolveToolSource, toolSourceLabel } from '../lib/trace-tools'
+import { extractDecisionProtocolMode, decisionProtocolLabel, extractSnapshotTools, resolveToolSource, toolSourceLabel } from '../lib/trace-tools'
 import { taskStatusLabel, recoveryUsageMessage, timestamp, pretty, message, taskFailureMessage } from '../presentation'
 import AnswerPanel from '../components/AnswerPanel.vue'
 import EventTimeline from '../components/EventTimeline.vue'
@@ -18,6 +18,7 @@ const rag = computed(() => trace.value?.steps.flatMap(s => s.ragRetrievals) || [
 const llm = computed(() => trace.value?.steps.flatMap(s => s.llmCalls) || [])
 const tools = computed(() => trace.value?.steps.flatMap(s => s.toolCalls) || [])
 const snapshotTools = computed(() => extractSnapshotTools(trace.value?.executionSnapshot))
+const decisionProtocolMode = computed(() => extractDecisionProtocolMode(trace.value?.executionSnapshot))
 function toolSource(call: { toolId?: unknown; toolCode?: unknown; toolType?: unknown; mcpServerCode?: unknown }) {
   return resolveToolSource(call, snapshotTools.value)
 }
@@ -35,7 +36,7 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); trace.value = null
   <RouterLink :to="`/tasks/${route.params.taskId}`" class="back-link">← 返回任务</RouterLink>
   <div class="page-heading"><div><div class="eyebrow">EXECUTION TRACE</div><h1>执行记录</h1><p class="mono muted break">#{{ route.params.taskId }}</p></div><button class="secondary" :disabled="loading" @click="load">{{ loading ? '正在读取…' : '刷新 Trace' }}</button></div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <template v-if="trace"><section class="panel trace-overview"><div><span class="label">任务状态</span><strong class="status" :data-status="trace.task.status">{{ taskStatusLabel(trace.task) }}</strong></div><div><span class="label">步骤</span><strong>{{ trace.steps.length }}</strong></div><div><span class="label">持久事件</span><strong>{{ trace.events.length }}</strong></div><div><span class="label">{{ trace.task.recovery ? '已记录 Token 用量' : 'Token 用量 / 质量' }}</span><strong>{{ trace.task.recovery ? recoveryUsageMessage(trace.task) : `${trace.task.totalTokens} / ${trace.task.tokenUsageQuality}` }}</strong></div></section>
+  <template v-if="trace"><section class="panel trace-overview"><div><span class="label">任务状态</span><strong class="status" :data-status="trace.task.status">{{ taskStatusLabel(trace.task) }}</strong></div><div><span class="label">步骤</span><strong>{{ trace.steps.length }}</strong></div><div><span class="label">持久事件</span><strong>{{ trace.events.length }}</strong></div><div><span class="label">{{ trace.task.recovery ? '已记录 Token 用量' : 'Token 用量 / 质量' }}</span><strong>{{ trace.task.recovery ? recoveryUsageMessage(trace.task) : `${trace.task.totalTokens} / ${trace.task.tokenUsageQuality}` }}</strong></div><div><span class="label">决策协议</span><strong data-testid="trace-decision-protocol">{{ decisionProtocolLabel(decisionProtocolMode) }}</strong></div></section>
     <TaskRecoveryNotice :task="trace.task" />
     <section class="panel trace-snapshot-tools" data-testid="trace-snapshot-tools">
       <h2>冻结工具快照 ({{ snapshotTools.length }})</h2>

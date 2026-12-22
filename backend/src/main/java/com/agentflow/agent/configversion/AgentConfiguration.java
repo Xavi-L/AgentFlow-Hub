@@ -33,7 +33,8 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
                 new Model(agent.getModelProvider(), agent.getModelName(), agent.getTemperature(), agent.getTopP()),
                 new Budgets(agent.getMaxSteps(), agent.getMaxToolCalls(), agent.getMaxTokens(), agent.getTimeoutSeconds()),
                 new Overrides(agent.getDecisionMaxOutputTokens(), agent.getFinalMaxOutputTokens(),
-                        agent.getDecisionResponseFormat(), agent.getThinkingMode(), agent.getModelCallTimeoutSeconds()),
+                        agent.getDecisionResponseFormat(), agent.getThinkingMode(),
+                        agent.getModelCallTimeoutSeconds(), agent.getDecisionProtocolMode()),
                 knowledge.stream().map(b -> new KnowledgeBinding(b.getKnowledgeBaseId().toString(), b.getPriority())).toList(),
                 tools.stream().map(b -> new ToolBinding(b.getToolId().toString(), b.getEnabled(), b.getPriority())).toList());
     }
@@ -57,6 +58,7 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
         result.setDecisionResponseFormat(executionSettingsOverrides.decisionResponseFormat());
         result.setThinkingMode(executionSettingsOverrides.thinkingMode());
         result.setModelCallTimeoutSeconds(executionSettingsOverrides.modelCallTimeoutSeconds());
+        result.setDecisionProtocolMode(executionSettingsOverrides.decisionProtocolMode());
         return result;
     }
 
@@ -75,8 +77,25 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
     public record Model(String provider, String name, BigDecimal temperature, BigDecimal topP) { }
     public record Budgets(int maxDecisionTurns, int maxToolCalls, int maxTotalTokens, int timeoutSeconds) { }
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record Overrides(Integer decisionMaxOutputTokens, Integer finalMaxOutputTokens,
-            String decisionResponseFormat, String thinkingMode, Integer modelCallTimeoutSeconds) { }
+    public record Overrides(
+            Integer decisionMaxOutputTokens,
+            Integer finalMaxOutputTokens,
+            String decisionResponseFormat,
+            String thinkingMode,
+            Integer modelCallTimeoutSeconds,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String decisionProtocolMode
+    ) {
+        public Overrides(
+                Integer decisionMaxOutputTokens,
+                Integer finalMaxOutputTokens,
+                String decisionResponseFormat,
+                String thinkingMode,
+                Integer modelCallTimeoutSeconds
+        ) {
+            this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
+                    thinkingMode, modelCallTimeoutSeconds, null);
+        }
+    }
     public record KnowledgeBinding(String knowledgeBaseId, int priority) { }
     public record ToolBinding(String toolId, boolean enabled, int priority) { }
 }

@@ -28,7 +28,8 @@ public final class CreateAgentAppRequestDeserializer extends StdDeserializer<Cre
             "finalMaxOutputTokens",
             "decisionResponseFormat",
             "thinkingMode",
-            "modelCallTimeoutSeconds"
+            "modelCallTimeoutSeconds",
+            "decisionProtocolMode"
     );
 
     public CreateAgentAppRequestDeserializer() {
@@ -72,7 +73,8 @@ public final class CreateAgentAppRequestDeserializer extends StdDeserializer<Cre
                 optionalInteger(body, "finalMaxOutputTokens", parser),
                 optionalText(body, "decisionResponseFormat", parser),
                 optionalText(body, "thinkingMode", parser),
-                optionalInteger(body, "modelCallTimeoutSeconds", parser)
+                optionalInteger(body, "modelCallTimeoutSeconds", parser),
+                optionalText(body, "decisionProtocolMode", parser)
         );
     }
 

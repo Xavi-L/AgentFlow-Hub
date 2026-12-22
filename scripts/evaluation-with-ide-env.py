@@ -46,6 +46,7 @@ def environment(repo, inherited):
         'AGENTFLOW_AGENT_JSON_OBJECT_MODELS': 'glm-5.2',
         'AGENTFLOW_TASK_PROVIDER_THINKING_DISABLED': 'true',
         'AGENTFLOW_AGENT_THINKING_DISABLED_MODELS': 'glm-5.2',
+        'AGENTFLOW_AGENT_NATIVE_TOOL_CALLING_MODELS': 'glm-5.2',
     }
     for name, value in profile.items():
         if env.get(name) and env[name] != value:
@@ -56,7 +57,7 @@ def environment(repo, inherited):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', choices=('v47', 'v03b', 'v10c'), required=True)
+    parser.add_argument('--target', choices=('v47', 'v03b', 'v10c', 'v11a', 'v11a-eval-ab'), required=True)
     parser.add_argument('--preflight-only', action='store_true')
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
@@ -65,7 +66,14 @@ def main():
     except (OSError, ET.ParseError, ValueError):
         print('Acceptance environment unavailable or conflicting; no credentials printed.', file=sys.stderr)
         return 2
-    script = repo / 'scripts' / (args.target + '-real-provider-acceptance.sh')
+    script_map = {
+        'v47': 'v47-real-provider-acceptance.sh',
+        'v03b': 'v03b-real-provider-acceptance.sh',
+        'v10c': 'v10c-real-provider-acceptance.sh',
+        'v11a': 'v11a-real-provider-acceptance.sh',
+        'v11a-eval-ab': 'v11a-eval-ab-acceptance.sh',
+    }
+    script = repo / 'scripts' / script_map[args.target]
     command = ['bash', str(script)] + (['--preflight-only'] if args.preflight_only else [])
     print('Acceptance profile: ZHIPU -> OPENAI; separate DashScope; glm-5.2 / text-embedding-v4 / 1024.', flush=True)
     return subprocess.call(command, cwd=repo, env=env)

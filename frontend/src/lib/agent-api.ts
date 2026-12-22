@@ -7,22 +7,25 @@ export const MAX_AGENT_KNOWLEDGE_BINDINGS = 20
 export const MAX_AGENT_TOOL_BINDINGS = 20
 export type DecisionResponseFormat = 'PROMPT_ONLY' | 'JSON_OBJECT' | 'JSON_SCHEMA'
 export type ThinkingMode = 'PROVIDER_DEFAULT' | 'DISABLED'
+export type DecisionProtocolMode = 'STRICT_JSON' | 'NATIVE_TOOL_CALL'
 export interface AgentExecutionOverrides {
   decisionMaxOutputTokens: number | null; finalMaxOutputTokens: number | null
   decisionResponseFormat: DecisionResponseFormat | null; thinkingMode: ThinkingMode | null
-  modelCallTimeoutSeconds: number | null
+  modelCallTimeoutSeconds: number | null; decisionProtocolMode: DecisionProtocolMode | null
 }
 export interface AgentExecutionOptions {
   policyVersion: 'agent-execution-policy-v1'; modelName: string
   defaults: { decisionMaxOutputTokens: number; finalMaxOutputTokens: number | null
-    decisionResponseFormat: DecisionResponseFormat; thinkingMode: ThinkingMode; modelCallTimeoutSeconds: number }
+    decisionResponseFormat: DecisionResponseFormat; thinkingMode: ThinkingMode; modelCallTimeoutSeconds: number
+    decisionProtocolMode: DecisionProtocolMode }
   limits: { maxOutputTokens: number; maxModelCallTimeoutSeconds: number }
-  capabilities: { jsonObject: boolean; jsonSchema: boolean; disableThinking: boolean }
+  capabilities: { jsonObject: boolean; jsonSchema: boolean; disableThinking: boolean; nativeToolCalling: boolean }
 }
 const advancedNumbers = ['decisionMaxOutputTokens', 'finalMaxOutputTokens', 'modelCallTimeoutSeconds'] as const
-const advancedKeys = [...advancedNumbers, 'decisionResponseFormat', 'thinkingMode'] as const
+const advancedKeys = [...advancedNumbers, 'decisionResponseFormat', 'thinkingMode', 'decisionProtocolMode'] as const
 const formats = ['PROMPT_ONLY', 'JSON_OBJECT', 'JSON_SCHEMA'] as const
 const thinkingModes = ['PROVIDER_DEFAULT', 'DISABLED'] as const
+const decisionProtocolModes = ['STRICT_JSON', 'NATIVE_TOOL_CALL'] as const
 export interface AgentConfig extends AgentExecutionOverrides {
   name: string; description: string | null; systemPrompt: string
   modelProvider: typeof AGENT_PROVIDER; modelName: string
@@ -43,6 +46,7 @@ export interface AgentDraft {
   maxTokens: string; timeoutSeconds: string
   decisionMaxOutputTokens: string; finalMaxOutputTokens: string; modelCallTimeoutSeconds: string
   decisionResponseFormat: '' | DecisionResponseFormat; thinkingMode: '' | ThinkingMode
+  decisionProtocolMode: '' | DecisionProtocolMode
 }
 export interface KnowledgeBindings { knowledgeBaseIds: string[] }
 export interface ToolBindings { toolIds: string[] }
@@ -56,7 +60,8 @@ export interface ToolDefinition {
 export function defaultAgentDraft(): AgentDraft {
   return { name: '', description: '', systemPrompt: '', modelName: '', temperature: '0.2', topP: '0.8',
     maxSteps: '6', maxToolCalls: '4', maxTokens: '8000', timeoutSeconds: '120',
-    decisionMaxOutputTokens: '', finalMaxOutputTokens: '', decisionResponseFormat: '', thinkingMode: '', modelCallTimeoutSeconds: '' }
+    decisionMaxOutputTokens: '', finalMaxOutputTokens: '', decisionResponseFormat: '', thinkingMode: '',
+    modelCallTimeoutSeconds: '', decisionProtocolMode: '' }
 }
 
 /** New fields inherit when restoring a draft saved before advanced settings existed. */
@@ -72,7 +77,8 @@ export function draftFromAgent(agent: AgentConfig): AgentDraft {
     decisionMaxOutputTokens: agent.decisionMaxOutputTokens == null ? '' : String(agent.decisionMaxOutputTokens),
     finalMaxOutputTokens: agent.finalMaxOutputTokens == null ? '' : String(agent.finalMaxOutputTokens),
     modelCallTimeoutSeconds: agent.modelCallTimeoutSeconds == null ? '' : String(agent.modelCallTimeoutSeconds),
-    decisionResponseFormat: agent.decisionResponseFormat ?? '', thinkingMode: agent.thinkingMode ?? '' }
+    decisionResponseFormat: agent.decisionResponseFormat ?? '', thinkingMode: agent.thinkingMode ?? '',
+    decisionProtocolMode: agent.decisionProtocolMode ?? '' }
 }
 
 function decimalInput(value: string, min: number, max: number, exclusiveMin = false): boolean {
@@ -93,6 +99,7 @@ export function validateAgentAdvancedDraft(draft: AgentDraft, options?: AgentExe
   }
   if (draft.decisionResponseFormat !== '' && !formats.includes(draft.decisionResponseFormat)) return '请选择受支持的决策输出格式或继承默认'
   if (draft.thinkingMode !== '' && !thinkingModes.includes(draft.thinkingMode)) return '请选择受支持的思考策略或继承默认'
+  if (draft.decisionProtocolMode !== '' && !decisionProtocolModes.includes(draft.decisionProtocolMode)) return '请选择受支持的决策协议模式或继承默认'
   if (draft.finalMaxOutputTokens.trim() && Number(draft.finalMaxOutputTokens) < finalAnswerReserve(Number(draft.maxTokens))) {
     return `最终回答输出上限不能低于最终回答预留预算 ${finalAnswerReserve(Number(draft.maxTokens))} tokens`
   }
@@ -107,6 +114,7 @@ export function validateAgentAdvancedDraft(draft: AgentDraft, options?: AgentExe
   if (draft.decisionResponseFormat === 'JSON_OBJECT' && !options.capabilities.jsonObject) return '当前模型未开放 JSON 模式，请明确选择其他格式或继承默认'
   if (draft.decisionResponseFormat === 'JSON_SCHEMA' && !options.capabilities.jsonSchema) return '当前模型未开放 JSON Schema，请明确选择其他格式或继承默认'
   if (draft.thinkingMode === 'DISABLED' && !options.capabilities.disableThinking) return '当前模型未验证关闭思考的能力，请明确选择模型默认或继承默认'
+  if (draft.decisionProtocolMode === 'NATIVE_TOOL_CALL' && !options.capabilities.nativeToolCalling) return '当前模型未验证原生 Tool Calling 能力，请明确选择严格 JSON 或继承默认'
   return ''
 }
 
@@ -135,7 +143,8 @@ export function buildAgentConfig(draft: AgentDraft): AgentConfig {
     decisionMaxOutputTokens: draft.decisionMaxOutputTokens.trim() ? Number(draft.decisionMaxOutputTokens) : null,
     finalMaxOutputTokens: draft.finalMaxOutputTokens.trim() ? Number(draft.finalMaxOutputTokens) : null,
     decisionResponseFormat: draft.decisionResponseFormat || null, thinkingMode: draft.thinkingMode || null,
-    modelCallTimeoutSeconds: draft.modelCallTimeoutSeconds.trim() ? Number(draft.modelCallTimeoutSeconds) : null }
+    modelCallTimeoutSeconds: draft.modelCallTimeoutSeconds.trim() ? Number(draft.modelCallTimeoutSeconds) : null,
+    decisionProtocolMode: draft.decisionProtocolMode || null }
 }
 
 /** Compare only the submitted public config after the server's documented text normalization. */
@@ -198,7 +207,8 @@ function detail(value: AgentDetail): void {
   for (const key of advancedKeys) if (value[key] === undefined) Object.assign(value, { [key]: null })
   if (advancedNumbers.some(key => value[key] !== null && (typeof value[key] !== 'number' || !Number.isSafeInteger(value[key]) || value[key]! < 1))
     || (value.decisionResponseFormat !== null && !formats.includes(value.decisionResponseFormat))
-    || (value.thinkingMode !== null && !thinkingModes.includes(value.thinkingMode))) throw new Error('Invalid Agent execution options')
+    || (value.thinkingMode !== null && !thinkingModes.includes(value.thinkingMode))
+    || (value.decisionProtocolMode !== null && !decisionProtocolModes.includes(value.decisionProtocolMode))) throw new Error('Invalid Agent execution options')
   if (value.modelProvider !== AGENT_PROVIDER || typeof value.systemPrompt !== 'string'
     || ['temperature', 'topP', 'maxSteps', 'maxToolCalls', 'maxTokens', 'timeoutSeconds']
       .some(key => typeof value[key as keyof AgentConfig] !== 'number')
@@ -236,6 +246,8 @@ function executionOptions(value: AgentExecutionOptions, modelName: string): void
   if (value.policyVersion !== 'agent-execution-policy-v1' || value.modelName !== modelName
     || !value.defaults || !value.limits || !value.capabilities) throw new Error('Invalid execution policy')
   if (value.defaults.finalMaxOutputTokens === undefined) value.defaults.finalMaxOutputTokens = null
+  if (value.defaults.decisionProtocolMode === undefined) value.defaults.decisionProtocolMode = 'STRICT_JSON'
+  if (value.capabilities.nativeToolCalling === undefined) value.capabilities.nativeToolCalling = false
   const positive = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
   if (![value.limits.maxOutputTokens, value.limits.maxModelCallTimeoutSeconds, value.defaults.decisionMaxOutputTokens, value.defaults.modelCallTimeoutSeconds].every(positive)
     || (value.defaults.finalMaxOutputTokens !== null && !positive(value.defaults.finalMaxOutputTokens))
@@ -243,10 +255,12 @@ function executionOptions(value: AgentExecutionOptions, modelName: string): void
     || (value.defaults.finalMaxOutputTokens ?? 0) > value.limits.maxOutputTokens
     || value.defaults.modelCallTimeoutSeconds > value.limits.maxModelCallTimeoutSeconds
     || !formats.includes(value.defaults.decisionResponseFormat) || !thinkingModes.includes(value.defaults.thinkingMode)
-    || ['jsonObject', 'jsonSchema', 'disableThinking'].some(key => typeof value.capabilities[key as keyof typeof value.capabilities] !== 'boolean')
+    || !decisionProtocolModes.includes(value.defaults.decisionProtocolMode)
+    || ['jsonObject', 'jsonSchema', 'disableThinking', 'nativeToolCalling'].some(key => typeof value.capabilities[key as keyof typeof value.capabilities] !== 'boolean')
     || (value.defaults.decisionResponseFormat === 'JSON_OBJECT' && !value.capabilities.jsonObject)
     || (value.defaults.decisionResponseFormat === 'JSON_SCHEMA' && !value.capabilities.jsonSchema)
-    || (value.defaults.thinkingMode === 'DISABLED' && !value.capabilities.disableThinking)) throw new Error('Invalid execution policy')
+    || (value.defaults.thinkingMode === 'DISABLED' && !value.capabilities.disableThinking)
+    || (value.defaults.decisionProtocolMode === 'NATIVE_TOOL_CALL' && !value.capabilities.nativeToolCalling)) throw new Error('Invalid execution policy')
 }
 
 export const agentApi = {

@@ -961,6 +961,128 @@ class TaskSnapshotAgentExecutorTest {
         assertThat(failedTool.payload().path("errorCode").asText()).isEqualTo(code);
     }
 
+    @Test
+    void nativeToolCallingExecutesBuiltinAndMcpToolsReusesDuplicateAndUsesIndependentFinalGeneration() {
+        var orderSchema = mapper.createObjectNode().put("type", "object");
+        orderSchema.putObject("properties").putObject("orderNo").put("type", "string");
+        var mcpSchema = mapper.createObjectNode().put("type", "object");
+        mcpSchema.putObject("properties").putObject("channelCode").put("type", "string");
+        String mcpCode = "mcp__demo_pay__payment_channel_status_query";
+        List<AgentTaskExecutionSnapshot.ToolSnapshot> frozenTools = List.of(
+                new AgentTaskExecutionSnapshot.ToolSnapshot("11", "order_query", "Order", "Get order",
+                        orderSchema, "hash-order", "builtin-v1", 2000, "BUILTIN", null, null),
+                new AgentTaskExecutionSnapshot.ToolSnapshot("12", mcpCode, "Channel Status", "Get channel",
+                        mcpSchema, "hash-mcp", "mcp-v1", 2000, "MCP", "901", "demo_pay"));
+
+        var base = request(6, 4, 50000, 100000, frozenTools);
+        var value = base.executionSnapshot();
+        var settings = new ResolvedAgentExecutionSettings("agent-execution-policy-v1", 2048, 2048,
+                "JSON_OBJECT", "DISABLED", 60, java.util.Map.of("decisionProtocolMode", "AGENT_OVERRIDE"), "NATIVE_TOOL_CALL");
+        var snapshot = new AgentTaskExecutionSnapshot("agent-task-snapshot-v2", value.agent(),
+                new AgentTaskExecutionSnapshot.RuntimeSnapshot("agent-decision-json-v1", "agent-runtime-rules-v2", "rev"),
+                value.chatModel(), value.retrieval(), frozenTools, settings);
+        var nativeRequest = new TaskExecutionRequest(101, 7, 8, "Diagnose order_1024", snapshot,
+                256, base.deadlineAt(), cancelled::get);
+        when(rag.retrieve(any(), any())).thenReturn(evidence());
+
+        when(gateway.chatWithTools(any())).thenReturn(
+                new LlmToolChatResult(null,
+                        List.of(new LlmToolCall("call_1", "order_query", "{\"orderNo\":\"order_1024\"}")),
+                        "glm-5.2", "tool_calls", LlmTokenUsage.known(100, 20, 120), "req-1", 5),
+                new LlmToolChatResult(null,
+                        List.of(new LlmToolCall("call_2", "order_query", "{\"orderNo\":\"order_1024\"}")),
+                        "glm-5.2", "tool_calls", LlmTokenUsage.known(110, 20, 130), "req-2", 5),
+                new LlmToolChatResult(null,
+                        List.of(new LlmToolCall("call_3", mcpCode, "{\"channelCode\":\"ALIPAY\"}")),
+                        "glm-5.2", "tool_calls", LlmTokenUsage.known(120, 20, 140), "req-3", 5),
+                new LlmToolChatResult("Both order and channel facts are ready; summarize with [S1].",
+                        List.of(), "glm-5.2", "stop", LlmTokenUsage.known(130, 25, 155), "req-4", 5)
+        );
+        when(gateway.chat(any())).thenReturn(new LlmChatResult(
+                "Final verified diagnosis for order_1024 with [S1].",
+                "glm-5.2", "stop", LlmTokenUsage.known(140, 30, 170), "req-final", 6));
+
+        doReturn(new ToolExecutionResult(true, "order_query", "order failed",
+                mapper.createObjectNode().put("status", "FAILED"), null, null, 4))
+                .when(tools).execute(argThat(cmd -> cmd != null && cmd.toolId() == 11L));
+        doReturn(new ToolExecutionResult(true, mcpCode, "channel degraded",
+                mapper.createObjectNode().put("channelStatus", "DEGRADED"), null, null, 7))
+                .when(tools).execute(argThat(cmd -> cmd != null && cmd.toolId() == 12L));
+
+        TaskExecutionOutcome outcome = executor.execute(nativeRequest);
+
+        assertThat(outcome.resultType()).isEqualTo(TaskExecutionResultType.COMPLETED);
+        assertThat(outcome.terminationReason()).isEqualTo(TaskTerminationReason.ANSWERED);
+        assertThat(outcome.decisionTurnsUsed()).isEqualTo(4);
+        assertThat(outcome.toolCallsUsed()).isEqualTo(2);
+        assertThat(outcome.finalAnswer()).isEqualTo("Final verified diagnosis for order_1024 with [S1].");
+
+        ArgumentCaptor<LlmToolChatRequest> nativeCaptor = ArgumentCaptor.forClass(LlmToolChatRequest.class);
+        verify(gateway, times(4)).chatWithTools(nativeCaptor.capture());
+        assertThat(nativeCaptor.getAllValues()).allSatisfy(req -> {
+            assertThat(req.parallelToolCalls()).isFalse();
+            assertThat(req.thinkingMode()).isEqualTo("disabled");
+            assertThat(req.tools()).extracting(LlmToolDefinition::name).containsExactly("order_query", mcpCode);
+        });
+        verify(gateway, times(1)).chat(any());
+        verify(tools, times(1)).validateTaskSnapshot(argThat(cmd -> cmd != null && cmd.toolId() == 11L));
+
+        ArgumentCaptor<LlmCallRecord> llmCaptor = ArgumentCaptor.forClass(LlmCallRecord.class);
+        verify(recorder, times(5)).recordLlmCall(llmCaptor.capture());
+        List<LlmCallRecord> decisionLogs = llmCaptor.getAllValues().subList(0, 4);
+        assertThat(decisionLogs).allSatisfy(log -> {
+            assertThat(log.callType()).isEqualTo(LlmCallType.DECISION);
+            assertThat(log.requestSnapshot().path("decisionProtocolMode").asText()).isEqualTo("NATIVE_TOOL_CALL");
+            assertThat(log.requestSnapshot().path("parallelToolCalls").asBoolean()).isFalse();
+            assertThat(log.requestSnapshot().path("tools")).hasSize(2);
+            assertThat(log.requestSnapshot().has("responseFormat")).isFalse();
+            assertThat(log.requestSnapshot().has("responseSchema")).isFalse();
+        });
+        assertThat(llmCaptor.getAllValues().getLast().callType()).isEqualTo(LlmCallType.FINAL_GENERATION);
+    }
+
+    @Test
+    void nativeToolCallingRejectsMultipleToolCallsUnboundToolAndDuplicateLoop() {
+        var base = request(6, 4, 50000);
+        var value = base.executionSnapshot();
+        var settings = new ResolvedAgentExecutionSettings("agent-execution-policy-v1", 2048, 2048,
+                "PROMPT_ONLY", "PROVIDER_DEFAULT", 60, java.util.Map.of("decisionProtocolMode", "AGENT_OVERRIDE"), "NATIVE_TOOL_CALL");
+        var snapshot = new AgentTaskExecutionSnapshot("agent-task-snapshot-v2", value.agent(),
+                value.runtime(), value.chatModel(), value.retrieval(), value.tools(), settings);
+        var nativeRequest = new TaskExecutionRequest(101, 7, 8, "Diagnose", snapshot,
+                256, base.deadlineAt(), cancelled::get);
+
+        // 1. Multiple parallel tool calls rejected as AGENT_INVALID_DECISION
+        when(gateway.chatWithTools(any())).thenReturn(new LlmToolChatResult(null, List.of(
+                new LlmToolCall("c1", "order_query", "{\"orderNo\":\"order_1024\"}"),
+                new LlmToolCall("c2", "payment_log_query", "{\"orderNo\":\"order_1024\"}")),
+                "glm-5.2", "tool_calls", LlmTokenUsage.known(50, 15, 65), "r1", 5));
+        TaskExecutionOutcome parallelOutcome = executor.execute(nativeRequest);
+        assertThat(parallelOutcome.resultType()).isEqualTo(TaskExecutionResultType.FAILED);
+        assertThat(parallelOutcome.errorCode()).isEqualTo("AGENT_INVALID_DECISION");
+        verifyNoInteractions(tools);
+
+        // 2. Unbound tool rejected as AGENT_INVALID_DECISION
+        when(gateway.chatWithTools(any())).thenReturn(new LlmToolChatResult(null, List.of(
+                new LlmToolCall("c1", "report_generate", "{\"orderNo\":\"order_1024\"}")),
+                "glm-5.2", "tool_calls", LlmTokenUsage.known(50, 15, 65), "r2", 5));
+        TaskExecutionOutcome unboundOutcome = executor.execute(nativeRequest);
+        assertThat(unboundOutcome.resultType()).isEqualTo(TaskExecutionResultType.FAILED);
+        assertThat(unboundOutcome.errorCode()).isEqualTo("AGENT_INVALID_DECISION");
+
+        // 3. Duplicate loop (3rd identical call) triggers AGENT_DUPLICATE_TOOL_LOOP
+        doReturn(new ToolExecutionResult(true, "order_query", "ok",
+                mapper.createObjectNode().put("status", "FAILED"), null, null, 3))
+                .when(tools).execute(any());
+        when(gateway.chatWithTools(any())).thenReturn(new LlmToolChatResult(null, List.of(
+                new LlmToolCall("c1", "order_query", "{\"orderNo\":\"order_1024\"}")),
+                "glm-5.2", "tool_calls", LlmTokenUsage.known(50, 15, 65), "r3", 5));
+        TaskExecutionOutcome loopOutcome = executor.execute(nativeRequest);
+        assertThat(loopOutcome.resultType()).isEqualTo(TaskExecutionResultType.FAILED);
+        assertThat(loopOutcome.errorCode()).isEqualTo("AGENT_DUPLICATE_TOOL_LOOP");
+        assertThat(loopOutcome.toolCallsUsed()).isEqualTo(1);
+    }
+
     private static List<String> fieldNames(JsonNode node) {
         List<String> names = new ArrayList<>();
         node.fieldNames().forEachRemaining(names::add);

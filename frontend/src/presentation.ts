@@ -28,6 +28,7 @@ const modelFailures: Record<string, string> = {
   AGENT_LLM_TIMEOUT: '模型调用超时。请检查单次模型调用超时、任务总超时及模型服务状态。',
   AGENT_LLM_REJECTED: '模型服务拒绝了请求。请检查模型名称、输出格式和思考策略是否受支持，并查看 Trace 中的诊断。',
   AGENT_INVALID_DECISION: '模型返回的决策不符合要求。请检查决策输出格式与模型兼容性，并查看 Trace 中的响应。',
+  DECISION_PROTOCOL_UNSUPPORTED: '当前所选模型未开放或不支持该决策协议模式，请切换回严格 JSON 或继承部署默认。',
   MCP_SERVER_DISABLED: '所属 MCP Server 已禁用，工具调用已被立即熔断阻断。',
   MCP_TOOL_SCHEMA_DRIFT: '该 MCP 工具存在未确认的 Schema 漂移，已被降级阻断。',
   TOOL_DEFINITION_CHANGED: '任务运行期检测到工具定义与冻结快照不一致，已拒绝执行。',

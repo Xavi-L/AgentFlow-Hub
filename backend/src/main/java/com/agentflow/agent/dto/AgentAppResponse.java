@@ -26,14 +26,26 @@ public record AgentAppResponse(
         @JsonInclude(JsonInclude.Include.ALWAYS) Integer finalMaxOutputTokens,
         @JsonInclude(JsonInclude.Include.ALWAYS) String decisionResponseFormat,
         @JsonInclude(JsonInclude.Include.ALWAYS) String thinkingMode,
-        @JsonInclude(JsonInclude.Include.ALWAYS) Integer modelCallTimeoutSeconds
+        @JsonInclude(JsonInclude.Include.ALWAYS) Integer modelCallTimeoutSeconds,
+        @JsonInclude(JsonInclude.Include.ALWAYS) String decisionProtocolMode
 ) {
     /** Existing direct callers inherit the deployment settings. */
     public AgentAppResponse(String id, String name, String description, String systemPrompt, String modelProvider,
             String modelName, BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
             Integer maxTokens, Integer timeoutSeconds, String status, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         this(id, name, description, systemPrompt, modelProvider, modelName, temperature, topP, maxSteps,
-                maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, null, null, null, null, null);
+                maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, null, null, null, null, null, null);
+    }
+
+    /** Source compatibility for V51 callers before decisionProtocolMode existed. */
+    public AgentAppResponse(String id, String name, String description, String systemPrompt, String modelProvider,
+            String modelName, BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
+            Integer maxTokens, Integer timeoutSeconds, String status, OffsetDateTime createdAt, OffsetDateTime updatedAt,
+            Integer decisionMaxOutputTokens, Integer finalMaxOutputTokens, String decisionResponseFormat,
+            String thinkingMode, Integer modelCallTimeoutSeconds) {
+        this(id, name, description, systemPrompt, modelProvider, modelName, temperature, topP, maxSteps,
+                maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, decisionMaxOutputTokens,
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null);
     }
 
     public static AgentAppResponse from(AgentApp agentApp) {
@@ -57,7 +69,8 @@ public record AgentAppResponse(
                 agentApp.getFinalMaxOutputTokens(),
                 agentApp.getDecisionResponseFormat(),
                 agentApp.getThinkingMode(),
-                agentApp.getModelCallTimeoutSeconds()
+                agentApp.getModelCallTimeoutSeconds(),
+                agentApp.getDecisionProtocolMode()
         );
     }
 

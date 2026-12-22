@@ -23,6 +23,11 @@ public enum ErrorCode {
     USER_ACCOUNT_ALREADY_EXISTS("USER_ACCOUNT_ALREADY_EXISTS", "Username or email is already in use", 409),
     AGENT_DISABLED("AGENT_DISABLED", "Agent is disabled", 409),
     AGENT_BINDING_INVALID("AGENT_BINDING_INVALID", "Agent binding is invalid", 409),
+    DECISION_PROTOCOL_UNSUPPORTED(
+            "DECISION_PROTOCOL_UNSUPPORTED",
+            "Decision protocol mode is not supported for the selected model",
+            400
+    ),
     TASK_IDEMPOTENCY_CONFLICT(
             "TASK_IDEMPOTENCY_CONFLICT",
             "Idempotency key was already used for a different task request",

@@ -53,6 +53,7 @@ agentflow:
       json-object-models: ${AGENTFLOW_AGENT_JSON_OBJECT_MODELS:}
       json-schema-models: ${AGENTFLOW_AGENT_JSON_SCHEMA_MODELS:}
       thinking-disabled-models: ${AGENTFLOW_AGENT_THINKING_DISABLED_MODELS:}
+      native-tool-calling-models: ${AGENTFLOW_AGENT_NATIVE_TOOL_CALLING_MODELS:}
   api:
     prefix: /api/v1
   mcp:
@@ -104,6 +105,8 @@ agentflow:
       decision-json-object-enabled: ${AGENTFLOW_TASK_DECISION_JSON_OBJECT_ENABLED:false}
       # Only enable for a provider verified to accept thinking.type=disabled.
       provider-thinking-disabled: ${AGENTFLOW_TASK_PROVIDER_THINKING_DISABLED:false}
+      # Default decision protocol mode (STRICT_JSON or NATIVE_TOOL_CALL).
+      decision-protocol-mode: ${AGENTFLOW_TASK_DECISION_PROTOCOL_MODE:STRICT_JSON}
       # Inherited final output cap (1..16384); empty uses the task's frozen final reserve.
       final-max-output-tokens: ${AGENTFLOW_TASK_FINAL_MAX_OUTPUT_TOKENS:}
   document:

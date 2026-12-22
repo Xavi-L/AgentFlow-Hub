@@ -2,6 +2,7 @@ package com.agentflow.agent.engine;
 
 import com.agentflow.agent.rag.SnapshotRagResult;
 import com.agentflow.agent.rag.SnapshotRagService;
+import com.agentflow.agent.settings.AgentExecutionSettingsPolicy;
 import com.agentflow.agent.snapshot.AgentTaskExecutionSnapshot;
 import com.agentflow.agent.settings.ResolvedAgentExecutionSettings;
 import com.agentflow.agent.task.execution.TaskExecutionOutcome;
@@ -49,6 +50,7 @@ public final class TaskSnapshotAgentExecutor {
     private final ExecutionRecorderFactory recorderFactory;
     private final AgentTaskLifecycleTransactionService lifecycle;
     private final AgentDecisionParser parser;
+    private final NativeToolCallDecisionAdapter nativeDecisionAdapter;
     private final TaskPromptBuilder prompts;
     private final ObjectMapper mapper;
     private final Clock clock;
@@ -64,20 +66,31 @@ public final class TaskSnapshotAgentExecutor {
             AgentDecisionParser parser, TaskPromptBuilder prompts, ObjectMapper mapper, Clock clock,
             TaskExecutionProperties executionProperties) {
         this(ragService, gateway, tools, recorderFactory, lifecycle, parser, prompts, mapper, clock,
-                executionProperties, new TaskExternalCallDeadline(executionProperties));
+                executionProperties, new TaskExternalCallDeadline(executionProperties),
+                new NativeToolCallDecisionAdapter(mapper));
+    }
+
+    public TaskSnapshotAgentExecutor(SnapshotRagService ragService, LlmGateway gateway, ToolRuntime tools,
+            ExecutionRecorderFactory recorderFactory, AgentTaskLifecycleTransactionService lifecycle,
+            AgentDecisionParser parser, TaskPromptBuilder prompts, ObjectMapper mapper, Clock clock,
+            TaskExecutionProperties executionProperties, TaskExternalCallDeadline externalCalls) {
+        this(ragService, gateway, tools, recorderFactory, lifecycle, parser, prompts, mapper, clock,
+                executionProperties, externalCalls, new NativeToolCallDecisionAdapter(mapper));
     }
 
     @Autowired
     public TaskSnapshotAgentExecutor(SnapshotRagService ragService, LlmGateway gateway, ToolRuntime tools,
             ExecutionRecorderFactory recorderFactory, AgentTaskLifecycleTransactionService lifecycle,
             AgentDecisionParser parser, TaskPromptBuilder prompts, ObjectMapper mapper, Clock clock,
-            TaskExecutionProperties executionProperties, TaskExternalCallDeadline externalCalls) {
+            TaskExecutionProperties executionProperties, TaskExternalCallDeadline externalCalls,
+            NativeToolCallDecisionAdapter nativeDecisionAdapter) {
         this.ragService = ragService;
         this.gateway = gateway;
         this.tools = tools;
         this.recorderFactory = recorderFactory;
         this.lifecycle = lifecycle;
         this.parser = parser;
+        this.nativeDecisionAdapter = nativeDecisionAdapter;
         this.prompts = prompts;
         this.mapper = mapper;
         this.clock = clock;
@@ -96,9 +109,15 @@ public final class TaskSnapshotAgentExecutor {
         State state = new State(request);
         try {
             validate(request);
-            state.decisionResponseSchema = (state.settings == null ? decisionJsonSchemaEnabled
+            boolean nativeToolCalling = state.settings != null
+                    && AgentExecutionSettingsPolicy.NATIVE_TOOL_CALL.equals(
+                            state.settings.effectiveDecisionProtocolMode());
+            state.decisionResponseSchema = !nativeToolCalling
+                    && (state.settings == null ? decisionJsonSchemaEnabled
                     : "JSON_SCHEMA".equals(state.settings.decisionResponseFormat()))
                     ? AgentDecisionResponseSchema.fromTools(mapper, request.executionSnapshot().tools()) : null;
+            List<LlmToolDefinition> nativeTools = nativeToolCalling
+                    ? nativeDecisionAdapter.projectTools(request.executionSnapshot().tools()) : List.of();
             state.recorder = recorderFactory.open(request.taskId());
             state.boundary();
             SnapshotRagResult rag = retrieve(state);
@@ -117,17 +136,29 @@ public final class TaskSnapshotAgentExecutor {
                     reason = TaskTerminationReason.MAX_TOOL_CALLS;
                     break;
                 }
-                List<LlmMessage> messages = prompts.decision(request, rag, state.observations,
-                        request.executionSnapshot().agent().maxDecisionTurns() - state.turns,
-                        request.executionSnapshot().agent().maxToolCalls() - state.toolCalls);
+                int remainingTurns = request.executionSnapshot().agent().maxDecisionTurns() - state.turns;
+                int remainingTools = request.executionSnapshot().agent().maxToolCalls() - state.toolCalls;
                 int finalInput = TaskTokenEstimator.inputTokens(
                         prompts.finalAnswer(request, rag, state.observations, plan));
-                int cap = outputCap(state, messages, finalInput + request.finalTokenReserve(),
-                        state.settings == null ? decisionMaxOutputTokens : state.settings.decisionMaxOutputTokens(),
-                        state.decisionResponseSchema);
-                phase(state, TaskPhase.DECIDING);
-                AgentDecision decision = callLlm(state, messages, cap, LlmCallType.DECISION,
-                        text -> parser.parse(text, allowedTools));
+                int desiredDecisionCap = state.settings == null
+                        ? decisionMaxOutputTokens : state.settings.decisionMaxOutputTokens();
+                AgentDecision decision;
+                if (nativeToolCalling) {
+                    List<LlmMessage> messages = prompts.nativeDecision(
+                            request, rag, state.observations, remainingTurns, remainingTools);
+                    int cap = outputCapForNativeTools(state, messages,
+                            finalInput + request.finalTokenReserve(), desiredDecisionCap, nativeTools);
+                    phase(state, TaskPhase.DECIDING);
+                    decision = callNativeDecisionLlm(state, messages, nativeTools, cap, allowedTools);
+                } else {
+                    List<LlmMessage> messages = prompts.decision(
+                            request, rag, state.observations, remainingTurns, remainingTools);
+                    int cap = outputCap(state, messages, finalInput + request.finalTokenReserve(),
+                            desiredDecisionCap, state.decisionResponseSchema);
+                    phase(state, TaskPhase.DECIDING);
+                    decision = callLlm(state, messages, cap, LlmCallType.DECISION,
+                            text -> parser.parse(text, allowedTools));
+                }
                 if (decision instanceof FinalAnswerDecision finish) {
                     plan = finish.answerPlan();
                     break;
@@ -222,7 +253,10 @@ public final class TaskSnapshotAgentExecutor {
         LlmChatRequest request = new LlmChatRequest(model.provider(), model.model(), messages,
                 model.temperature(), model.topP(), cap, responseSchema,
                 type == LlmCallType.DECISION ? format : null, thinking, timeout);
-        JsonNode requestJson = mapper.valueToTree(request);
+        ObjectNode requestJson = (ObjectNode) mapper.valueToTree(request);
+        if (type == LlmCallType.DECISION) {
+            requestJson.put("decisionProtocolMode", AgentExecutionSettingsPolicy.STRICT_JSON);
+        }
         long started = System.nanoTime();
         LlmChatResult result = null;
         TaskTokenUsage callUsage = null;
@@ -295,6 +329,7 @@ public final class TaskSnapshotAgentExecutor {
                 .put("usageQuality", callUsage.quality().name());
         if (type == LlmCallType.DECISION) {
             summary.put("decisionType", validated instanceof ToolCallDecision ? "CALL_TOOL" : "FINISH");
+            summary.put("decisionProtocolMode", AgentExecutionSettingsPolicy.STRICT_JSON);
         }
         state.recorder.completeStep(step, new StepSummary(summary));
         state.activeStep = null;
@@ -302,6 +337,109 @@ public final class TaskSnapshotAgentExecutor {
             state.recorder.appendEvent(event(TaskEventType.DECISION_FINISHED, summary.put("stepId", step.stepId())));
         }
         return validated;
+    }
+
+    private AgentDecision callNativeDecisionLlm(State state, List<LlmMessage> messages,
+            List<LlmToolDefinition> nativeTools, int cap, List<AgentToolSpec> allowedTools) {
+        state.boundary();
+        StepHandle step = startStep(state, StepType.LLM_DECISION, "Model decision");
+        var model = state.request.executionSnapshot().chatModel();
+        String thinking = state.settings == null ? thinkingMode
+                : "DISABLED".equals(state.settings.thinkingMode()) ? "disabled" : null;
+        Integer timeout = state.settings == null ? null : state.settings.modelCallTimeoutSeconds();
+        LlmToolChatRequest request = new LlmToolChatRequest(model.provider(), model.model(), messages,
+                nativeTools, false, model.temperature(), model.topP(), cap, thinking, timeout);
+        ObjectNode requestJson = (ObjectNode) mapper.valueToTree(request);
+        requestJson.put("decisionProtocolMode", AgentExecutionSettingsPolicy.NATIVE_TOOL_CALL);
+        long started = System.nanoTime();
+        LlmToolChatResult result = null;
+        TaskTokenUsage callUsage = null;
+        java.util.concurrent.atomic.AtomicReference<LlmToolChatResult> observedResult =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<TaskTokenUsage> observedUsage =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        AgentDecision validated;
+        java.util.concurrent.atomic.AtomicBoolean callStarted = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            state.boundary();
+            Instant callDeadline = state.request.deadlineAt();
+            boolean callLimitFirst = timeout != null && clock.instant().plusSeconds(timeout).isBefore(callDeadline);
+            if (callLimitFirst) callDeadline = clock.instant().plusSeconds(timeout);
+            result = externalCalls.call(() -> {
+                state.boundary();
+                state.turns++;
+                callStarted.set(true);
+                return gateway.chatWithTools(request);
+            }, callDeadline, clock, state::boundary, returned -> {
+                observedResult.set(returned);
+                if (returned != null) {
+                    TaskTokenUsage usage = measuredToolUsage(returned, messages, nativeTools);
+                    observedUsage.set(usage);
+                    state.account(usage);
+                }
+            }, () -> new TaskExecutionAbort(callLimitFirst ? "AGENT_LLM_TIMEOUT" : "TASK_TIMED_OUT",
+                    callLimitFirst ? "Model call exceeded its time limit" : "Task deadline was exceeded"),
+                    () -> new TaskExecutionAbort("AGENT_EXECUTION_INTERRUPTED", "Task execution was interrupted"));
+            if (result == null) throw new TaskExecutionAbort("AGENT_LLM_FAILED", "Model call returned no result");
+            callUsage = observedUsage.get();
+            state.boundary();
+            if (state.usage().totalTokens() > state.request.executionSnapshot().agent().maxTotalTokens()) {
+                throw tokenExhausted();
+            }
+            if ("length".equalsIgnoreCase(result.finishReason())) {
+                throw new TaskExecutionAbort("AGENT_LLM_OUTPUT_LIMIT",
+                        "Model reached its output limit before completing a response");
+            }
+            if (nativeResponseBytes(result) > 192 * 1024) {
+                throw new TaskExecutionAbort("AGENT_RESPONSE_LIMIT", "Model response exceeds the bounded output size");
+            }
+            validated = nativeDecisionAdapter.toDecision(result, allowedTools);
+        } catch (RuntimeException ex) {
+            result = observedResult.get();
+            callUsage = observedUsage.get();
+            LlmFailureMetadata failureMetadata = ex instanceof LlmGatewayException failure ? failure.metadata() : null;
+            if (!callStarted.get()) {
+                TaskExecutionAbort abort = asAbort(ex, "AGENT_LLM_FAILED", "Model call failed");
+                failStep(state, step, abort);
+                throw abort;
+            }
+            if (callUsage == null) {
+                callUsage = failureMetadata == null ? null : knownUsage(failureMetadata.usage());
+                if (callUsage == null) callUsage = new TaskTokenUsage(
+                        estimatedNativeInputTokens(messages, nativeTools), cap, TokenUsageQuality.ESTIMATED);
+                state.account(callUsage);
+            }
+            TaskExecutionAbort abort = asAbort(ex, "AGENT_LLM_FAILED", "Model call failed");
+            state.recorder.recordLlmCall(nativeLlmRecord(step, request, requestJson, result,
+                    callUsage, elapsed(started), null, abort, failureMetadata));
+            failStep(state, step, abort);
+            throw abort;
+        }
+        String traceResponse = nativeDecisionAdapter.safeTraceResponse(validated, result);
+        state.recorder.recordLlmCall(nativeLlmRecord(step, request, requestJson, result,
+                callUsage, elapsed(started), traceResponse, null, null));
+        ObjectNode summary = mapper.createObjectNode().put("totalTokens", callUsage.totalTokens())
+                .put("usageQuality", callUsage.quality().name())
+                .put("decisionType", validated instanceof ToolCallDecision ? "CALL_TOOL" : "FINISH")
+                .put("decisionProtocolMode", AgentExecutionSettingsPolicy.NATIVE_TOOL_CALL);
+        state.recorder.completeStep(step, new StepSummary(summary));
+        state.activeStep = null;
+        state.recorder.appendEvent(event(TaskEventType.DECISION_FINISHED, summary.put("stepId", step.stepId())));
+        return validated;
+    }
+
+    private LlmCallRecord nativeLlmRecord(StepHandle step, LlmToolChatRequest request,
+            JsonNode requestJson, LlmToolChatResult result, TaskTokenUsage usage,
+            long latency, String response, TaskExecutionAbort error, LlmFailureMetadata metadata) {
+        return new LlmCallRecord(step, LlmCallType.DECISION, request.modelProvider(), request.modelName(),
+                optional(result != null ? result.resolvedModel() : metadata == null ? null : metadata.resolvedModel(), 128),
+                requestJson, response,
+                optional(result != null ? result.finishReason() : metadata == null ? null : metadata.finishReason(), 64),
+                optional(result != null ? result.providerRequestId() : metadata == null ? null : metadata.providerRequestId(), 255),
+                usage.inputTokens(), usage.outputTokens(), usage.totalTokens(), usage.quality(),
+                result != null ? result.latencyMs() : metadata == null ? latency : metadata.latencyMs(),
+                error == null ? TraceRecordStatus.SUCCESS : TraceRecordStatus.FAILED,
+                error == null ? null : error.code(), error == null ? null : error.getMessage());
     }
 
     private LlmCallRecord llmRecord(StepHandle step, LlmCallType type, LlmChatRequest request,
@@ -372,6 +510,46 @@ public final class TaskSnapshotAgentExecutor {
         state.recorder.completeStep(step, new StepSummary(eventData));
         state.activeStep = null;
         state.recorder.appendEvent(event(TaskEventType.TOOL_FINISHED, eventData.put("status", "SUCCESS")));
+    }
+
+    private int outputCapForNativeTools(State state, List<LlmMessage> messages, int reserved, int desired,
+            List<LlmToolDefinition> nativeTools) {
+        state.boundary();
+        int input = estimatedNativeInputTokens(messages, nativeTools);
+        long available = (long) state.request.executionSnapshot().agent().maxTotalTokens()
+                - state.usage().totalTokens() - input - reserved;
+        long contextAvailable = (long) state.request.executionSnapshot().chatModel().contextWindow() - input;
+        int result = (int) Math.min(desired, Math.min(available, contextAvailable));
+        if (result < 1) throw tokenExhausted();
+        return result;
+    }
+
+    private int estimatedNativeInputTokens(List<LlmMessage> messages, List<LlmToolDefinition> nativeTools) {
+        int toolsTokens = nativeTools == null || nativeTools.isEmpty() ? 0
+                : TaskTokenEstimator.textTokens(mapper.valueToTree(nativeTools).toString());
+        return Math.addExact(TaskTokenEstimator.inputTokens(messages), toolsTokens);
+    }
+
+    private TaskTokenUsage measuredToolUsage(LlmToolChatResult result, List<LlmMessage> messages,
+            List<LlmToolDefinition> nativeTools) {
+        TaskTokenUsage known = knownUsage(result.usage());
+        if (known != null) return known;
+        StringBuilder outputText = new StringBuilder();
+        if (result.content() != null) outputText.append(result.content());
+        for (LlmToolCall call : result.toolCalls()) {
+            outputText.append(call.name()).append(call.rawArguments());
+        }
+        return new TaskTokenUsage(estimatedNativeInputTokens(messages, nativeTools),
+                TaskTokenEstimator.textTokens(outputText.toString()), TokenUsageQuality.ESTIMATED);
+    }
+
+    private int nativeResponseBytes(LlmToolChatResult result) {
+        int bytes = result.content() == null ? 0 : result.content().getBytes(StandardCharsets.UTF_8).length;
+        for (LlmToolCall call : result.toolCalls()) {
+            bytes += call.name().getBytes(StandardCharsets.UTF_8).length
+                    + call.rawArguments().getBytes(StandardCharsets.UTF_8).length;
+        }
+        return bytes;
     }
 
     private int outputCap(State state, List<LlmMessage> messages, int reserved, int desired,
@@ -481,6 +659,10 @@ public final class TaskSnapshotAgentExecutor {
                     || settings.modelCallTimeoutSeconds() < 1 || settings.modelCallTimeoutSeconds() > 600
                     || !Set.of("PROMPT_ONLY", "JSON_OBJECT", "JSON_SCHEMA").contains(settings.decisionResponseFormat())
                     || !Set.of("PROVIDER_DEFAULT", "DISABLED").contains(settings.thinkingMode())
+                    || (settings.decisionProtocolMode() != null
+                            && !Set.of(AgentExecutionSettingsPolicy.STRICT_JSON,
+                                    AgentExecutionSettingsPolicy.NATIVE_TOOL_CALL)
+                                    .contains(settings.decisionProtocolMode()))
                     || !"agent-execution-policy-v1".equals(settings.policyVersion())) {
                 throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen execution settings are unsupported");
             }

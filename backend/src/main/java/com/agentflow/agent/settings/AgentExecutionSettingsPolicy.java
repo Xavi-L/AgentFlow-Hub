@@ -21,8 +21,11 @@ public class AgentExecutionSettingsPolicy {
     public static final String JSON_SCHEMA = "JSON_SCHEMA";
     public static final String PROVIDER_DEFAULT = "PROVIDER_DEFAULT";
     public static final String DISABLED = "DISABLED";
+    public static final String STRICT_JSON = "STRICT_JSON";
+    public static final String NATIVE_TOOL_CALL = "NATIVE_TOOL_CALL";
     private static final Set<String> FORMATS = Set.of(PROMPT_ONLY, JSON_OBJECT, JSON_SCHEMA);
     private static final Set<String> THINKING_MODES = Set.of(PROVIDER_DEFAULT, DISABLED);
+    private static final Set<String> DECISION_PROTOCOL_MODES = Set.of(STRICT_JSON, NATIVE_TOOL_CALL);
 
     private final TaskExecutionProperties defaults;
     private final OpenAiChatProperties chat;
@@ -86,8 +89,17 @@ public class AgentExecutionSettingsPolicy {
         }
         int timeout = resolveInteger("modelCallTimeoutSeconds", agent.getModelCallTimeoutSeconds(),
                 options.defaults().modelCallTimeoutSeconds(), policy.getMaxModelCallTimeoutSeconds(), sources);
+        String protocolMode = agent.getDecisionProtocolMode();
+        if (protocolMode == null) {
+            protocolMode = options.defaults().decisionProtocolMode();
+            sources.put("decisionProtocolMode", protocolMode.equals(configuredProtocolMode())
+                    ? "DEPLOYMENT_DEFAULT" : "DEPLOYMENT_DEFAULT_FALLBACK");
+        } else {
+            requireProtocolMode(protocolMode, options.capabilities());
+            sources.put("decisionProtocolMode", "AGENT_OVERRIDE");
+        }
         return new ResolvedAgentExecutionSettings(POLICY_VERSION, decision, finalCap, format, thinking,
-                timeout, sources);
+                timeout, sources, protocolMode);
     }
 
     public AgentExecutionOptionsResponse executionOptions(String modelName) {
@@ -98,7 +110,8 @@ public class AgentExecutionSettingsPolicy {
         validateDeployment();
         var capabilities = new AgentExecutionOptionsResponse.Capabilities(
                 policy.getJsonObjectModels().contains(model), policy.getJsonSchemaModels().contains(model),
-                policy.getThinkingDisabledModels().contains(model));
+                policy.getThinkingDisabledModels().contains(model),
+                policy.getNativeToolCallingModels().contains(model));
         // Inherited transport options must pass the same model capabilities as explicit overrides.
         // Unsupported inherited modes use the legacy request shape; no speculative provider calls occur.
         String format = configuredFormat();
@@ -106,9 +119,13 @@ public class AgentExecutionSettingsPolicy {
                 || (JSON_SCHEMA.equals(format) && !capabilities.jsonSchema())) format = PROMPT_ONLY;
         String thinking = defaults.isProviderThinkingDisabled() && capabilities.disableThinking()
                 ? DISABLED : PROVIDER_DEFAULT;
+        String protocolMode = configuredProtocolMode();
+        if (NATIVE_TOOL_CALL.equals(protocolMode) && !capabilities.nativeToolCalling()) {
+            protocolMode = STRICT_JSON;
+        }
         return new AgentExecutionOptionsResponse(POLICY_VERSION, model,
                 new AgentExecutionOptionsResponse.Defaults(defaults.getDecisionMaxOutputTokens(),
-                        defaults.getFinalMaxOutputTokens(), format, thinking, defaultTimeoutSeconds()),
+                        defaults.getFinalMaxOutputTokens(), format, thinking, defaultTimeoutSeconds(), protocolMode),
                 new AgentExecutionOptionsResponse.Limits(policy.getMaxOutputTokens(),
                         policy.getMaxModelCallTimeoutSeconds()), capabilities);
     }
@@ -134,6 +151,9 @@ public class AgentExecutionSettingsPolicy {
         if (!defaults.isDecisionFormatExclusive()) {
             throw new IllegalStateException("Decision JSON schema and object defaults are mutually exclusive");
         }
+        if (!defaults.isDecisionProtocolModeValid()) {
+            throw new IllegalStateException("Decision protocol mode default must be STRICT_JSON or NATIVE_TOOL_CALL");
+        }
     }
 
     private int defaultTimeoutSeconds() {
@@ -148,6 +168,21 @@ public class AgentExecutionSettingsPolicy {
     private String configuredFormat() {
         return defaults.isDecisionJsonSchemaEnabled() ? JSON_SCHEMA
                 : defaults.isDecisionJsonObjectEnabled() ? JSON_OBJECT : PROMPT_ONLY;
+    }
+
+    private String configuredProtocolMode() {
+        return defaults.getDecisionProtocolMode() == null ? STRICT_JSON : defaults.getDecisionProtocolMode();
+    }
+
+    private static void requireProtocolMode(String mode, AgentExecutionOptionsResponse.Capabilities capabilities) {
+        if (!DECISION_PROTOCOL_MODES.contains(mode)) {
+            throw new BusinessException(ErrorCode.DECISION_PROTOCOL_UNSUPPORTED,
+                    "decisionProtocolMode is unsupported");
+        }
+        if (NATIVE_TOOL_CALL.equals(mode) && !capabilities.nativeToolCalling()) {
+            throw new BusinessException(ErrorCode.DECISION_PROTOCOL_UNSUPPORTED,
+                    "decisionProtocolMode NATIVE_TOOL_CALL is not verified for the selected model");
+        }
     }
 
     private static void requireFormat(String format, AgentExecutionOptionsResponse.Capabilities capabilities) {

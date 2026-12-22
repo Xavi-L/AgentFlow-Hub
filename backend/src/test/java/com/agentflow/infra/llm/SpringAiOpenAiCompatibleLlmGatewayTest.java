@@ -348,4 +348,78 @@ class SpringAiOpenAiCompatibleLlmGatewayTest {
                 maxOutputTokens
         );
     }
+
+    @Test
+    void shouldPassFunctionToolsWithAutoExecutionDisabledAndParseToolCalls() throws Exception {
+        ChatModel chatModel = mock(ChatModel.class);
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(new AssistantMessage.ToolCall(
+                        "call_01", "function", "order_query", "{\"orderNo\":\"order_1024\"}")))
+                .build();
+        ChatResponse response = new ChatResponse(
+                List.of(new Generation(assistantMessage,
+                        ChatGenerationMetadata.builder().finishReason("TOOL_CALLS").build())),
+                ChatResponseMetadata.builder()
+                        .model("glm-5.2")
+                        .id("req-tool-1")
+                        .usage(new DefaultUsage(50, 12, 62, new Object()))
+                        .build()
+        );
+        when(chatModel.call(any(Prompt.class))).thenReturn(response);
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var schema = mapper.readTree("{\"type\":\"object\",\"properties\":{\"orderNo\":{\"type\":\"string\"}}}");
+        SpringAiOpenAiCompatibleLlmGateway gateway = new SpringAiOpenAiCompatibleLlmGateway(chatModel);
+
+        LlmToolChatResult result = gateway.chatWithTools(new LlmToolChatRequest(
+                "openai-compatible", "glm-5.2", messages(),
+                List.of(new LlmToolDefinition("order_query", "Lookup order", schema)),
+                false, new BigDecimal("0.2"), new BigDecimal("0.8"), 1024, "disabled", null
+        ));
+
+        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(captor.capture());
+        OpenAiChatOptions options = (OpenAiChatOptions) captor.getValue().getOptions();
+        assertThat(options.getInternalToolExecutionEnabled()).isFalse();
+        assertThat(options.getToolCallbacks()).isEmpty();
+        assertThat(options.getParallelToolCalls()).isFalse();
+        assertThat(options.getToolChoice()).isEqualTo("auto");
+        assertThat(options.getResponseFormat()).isNull();
+        assertThat(options.getTools()).hasSize(1);
+        assertThat(options.getTools().getFirst().getFunction().getName()).isEqualTo("order_query");
+        assertThat(options.getTools().getFirst().getFunction().getDescription()).isEqualTo("Lookup order");
+        assertThat(options.getExtraBody()).containsKey("thinking");
+
+        assertThat(result.toolCalls()).containsExactly(
+                new LlmToolCall("call_01", "order_query", "{\"orderNo\":\"order_1024\"}"));
+        assertThat(result.finishReason()).isEqualTo("tool_calls");
+        assertThat(result.resolvedModel()).isEqualTo("glm-5.2");
+        assertThat(result.usage()).isEqualTo(LlmTokenUsage.known(50, 12, 62));
+    }
+
+    @Test
+    void shouldRejectParallelToolCallsTrueAndOmitToolsWhenBoundToolsEmpty() {
+        ChatModel chatModel = mock(ChatModel.class);
+        when(chatModel.call(any(Prompt.class))).thenReturn(response(
+                "No tools needed", "glm-5.2", "req-2", "stop", new DefaultUsage(10, 5, 15, new Object())));
+        SpringAiOpenAiCompatibleLlmGateway gateway = new SpringAiOpenAiCompatibleLlmGateway(chatModel);
+
+        assertThatThrownBy(() -> gateway.chatWithTools(new LlmToolChatRequest(
+                "openai-compatible", "glm-5.2", messages(), List.of(),
+                true, new BigDecimal("0.2"), new BigDecimal("0.8"), 512, null, null)))
+                .isInstanceOfSatisfying(LlmGatewayException.class,
+                        ex -> assertThat(ex.failureType()).isEqualTo(LlmFailureType.CONFIGURATION));
+        verifyNoInteractions(chatModel);
+
+        LlmToolChatResult result = gateway.chatWithTools(new LlmToolChatRequest(
+                "openai-compatible", "glm-5.2", messages(), List.of(),
+                false, new BigDecimal("0.2"), new BigDecimal("0.8"), 512, null, null));
+        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(captor.capture());
+        OpenAiChatOptions options = (OpenAiChatOptions) captor.getValue().getOptions();
+        assertThat(options.getTools()).isNull();
+        assertThat(options.getInternalToolExecutionEnabled()).isFalse();
+        assertThat(result.toolCalls()).isEmpty();
+        assertThat(result.content()).isEqualTo("No tools needed");
+    }
 }

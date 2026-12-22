@@ -35,15 +35,38 @@ public class PublicTaskTraceProjector {
             for (JsonNode call : step.path("llmCalls")) {
                 ObjectNode request = pick(call.path("requestSnapshot"), "messages", "modelProvider", "modelName",
                         "provider", "model", "requestedModel", "temperature", "topP", "maxOutputTokens",
-                        "responseSchema", "responseFormat", "thinkingMode", "timeoutSeconds");
+                        "responseSchema", "responseFormat", "thinkingMode", "timeoutSeconds",
+                        "decisionProtocolMode", "tools", "parallelToolCalls");
                 requireOptionalExactText(request, "responseFormat", "json_object");
                 requireOptionalExactText(request, "thinkingMode", "disabled");
+                if (request.has("decisionProtocolMode")) {
+                    JsonNode mode = request.get("decisionProtocolMode");
+                    if (!mode.isTextual()
+                            || (!"STRICT_JSON".equals(mode.textValue())
+                            && !"NATIVE_TOOL_CALL".equals(mode.textValue()))) {
+                        throw new IllegalArgumentException(
+                                "LLM request decisionProtocolMode must be STRICT_JSON or NATIVE_TOOL_CALL");
+                    }
+                }
+                if (request.has("parallelToolCalls")) {
+                    JsonNode parallel = request.get("parallelToolCalls");
+                    if (!parallel.isBoolean() || parallel.booleanValue()) {
+                        throw new IllegalArgumentException("LLM request parallelToolCalls must be false");
+                    }
+                }
                 if (request.has("responseFormat") && request.has("responseSchema")) {
                     throw new IllegalArgumentException(
                             "LLM request responseFormat and responseSchema are mutually exclusive");
                 }
                 if (request.has("responseSchema")) {
                     request.set("responseSchema", pick(request.path("responseSchema"), "name", "schema"));
+                }
+                if (request.has("tools") && request.path("tools").isArray()) {
+                    ArrayNode tools = objectMapper.createArrayNode();
+                    for (JsonNode tool : request.path("tools")) {
+                        tools.add(pick(tool, "name", "description", "inputSchema"));
+                    }
+                    request.set("tools", tools);
                 }
                 ArrayNode messages = objectMapper.createArrayNode();
                 for (JsonNode message : request.path("messages")) {
@@ -67,10 +90,11 @@ public class PublicTaskTraceProjector {
                 "temperature", "topP", "contextWindow", "supportsUsage"));
         if (snapshot.path("executionSettings").isObject()) {
             ObjectNode settings = pick(snapshot.path("executionSettings"), "policyVersion", "decisionMaxOutputTokens",
-                    "finalMaxOutputTokens", "decisionResponseFormat", "thinkingMode", "modelCallTimeoutSeconds");
+                    "finalMaxOutputTokens", "decisionResponseFormat", "thinkingMode", "modelCallTimeoutSeconds",
+                    "decisionProtocolMode");
             settings.set("sources", pick(snapshot.path("executionSettings").path("sources"),
                     "decisionMaxOutputTokens", "finalMaxOutputTokens", "decisionResponseFormat", "thinkingMode",
-                    "modelCallTimeoutSeconds"));
+                    "modelCallTimeoutSeconds", "decisionProtocolMode"));
             result.set("executionSettings", settings);
         }
         ObjectNode retrieval = pick(snapshot.path("retrieval"), "topK", "similarityThreshold", "useRerank");

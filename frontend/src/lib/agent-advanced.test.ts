@@ -15,8 +15,9 @@ import { clearSession, setSession } from './session'
 const draft = (): AgentDraft => ({ ...defaultAgentDraft(), name: 'Agent', systemPrompt: 'Use evidence', modelName: 'local-model' })
 const options = (modelName = 'local-model'): AgentExecutionOptions => ({ policyVersion: 'agent-execution-policy-v1', modelName,
   defaults: { decisionMaxOutputTokens: 512, finalMaxOutputTokens: null, decisionResponseFormat: 'PROMPT_ONLY',
-    thinkingMode: 'PROVIDER_DEFAULT', modelCallTimeoutSeconds: 30 }, limits: { maxOutputTokens: 16384, maxModelCallTimeoutSeconds: 600 },
-  capabilities: { jsonObject: true, jsonSchema: false, disableThinking: false } })
+    thinkingMode: 'PROVIDER_DEFAULT', modelCallTimeoutSeconds: 30, decisionProtocolMode: 'STRICT_JSON' },
+  limits: { maxOutputTokens: 16384, maxModelCallTimeoutSeconds: 600 },
+  capabilities: { jsonObject: true, jsonSchema: false, disableThinking: false, nativeToolCalling: false } })
 const login = () => setSession({ accessToken: 'token', tokenType: 'Bearer', expiresIn: 3600,
   user: { id: '1', username: 'test', displayName: 'Test', role: 'USER' } })
 const reply = (data: unknown) => ({ status: 200, data: JSON.stringify({ code: 'OK', data }) })
@@ -54,7 +55,10 @@ describe('Agent advanced configuration contract', () => {
     }
     expect(validateAgentDraft({ ...draft(), decisionResponseFormat: 'JSON_SCHEMA' }, policy)).toContain('未开放')
     expect(validateAgentDraft({ ...draft(), thinkingMode: 'DISABLED' }, policy)).toContain('未验证')
-    expect(validateAgentDraft({ ...draft(), decisionResponseFormat: 'JSON_OBJECT', thinkingMode: 'PROVIDER_DEFAULT' }, policy)).toBe('')
+    expect(validateAgentDraft({ ...draft(), decisionProtocolMode: 'NATIVE_TOOL_CALL' }, policy)).toContain('原生 Tool Calling')
+    const nativePolicy: AgentExecutionOptions = { ...policy, capabilities: { ...policy.capabilities, nativeToolCalling: true } }
+    expect(validateAgentDraft({ ...draft(), decisionProtocolMode: 'NATIVE_TOOL_CALL' }, nativePolicy)).toBe('')
+    expect(validateAgentDraft({ ...draft(), decisionResponseFormat: 'JSON_OBJECT', thinkingMode: 'PROVIDER_DEFAULT', decisionProtocolMode: 'STRICT_JSON' }, policy)).toBe('')
     expect(validateAgentDraft(draft(), options('other-model'))).toContain('模型已改变')
   })
 

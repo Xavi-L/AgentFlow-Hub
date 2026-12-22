@@ -7,10 +7,12 @@ import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.LongSupplier;
@@ -26,6 +28,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.openai.api.ResponseFormat;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.ai.retry.TransientAiException;
@@ -93,20 +96,92 @@ public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
         }
     }
 
+    @Override
+    public LlmToolChatResult chatWithTools(LlmToolChatRequest request) {
+        validateToolRequest(request);
+        Prompt prompt = new Prompt(toSpringAiMessages(request.messages()), toolRequestOptions(request));
+        long startedAt = nanoTime.getAsLong();
+
+        try {
+            ChatResponse response = request.timeoutSeconds() != null && chatModel instanceof TimeoutAwareChatModel timedModel
+                    ? timedModel.call(prompt, request.timeoutSeconds())
+                    : chatModel.call(prompt);
+            long latencyMs = elapsedMillis(startedAt, nanoTime.getAsLong());
+            return toToolResult(response, latencyMs);
+        } catch (LlmGatewayException failure) {
+            throw failure;
+        } catch (NonTransientAiException | TransientAiException providerFailure) {
+            throw failure(LlmFailureType.PROVIDER_REJECTED, "LLM provider rejected the request");
+        } catch (ResourceAccessException transportFailure) {
+            if (hasTimeoutCause(transportFailure)) {
+                throw failure(LlmFailureType.TIMEOUT, "LLM provider request timed out");
+            }
+            throw failure(LlmFailureType.TRANSPORT, "LLM provider could not be reached");
+        } catch (RestClientException malformedResponse) {
+            if (hasTimeoutCause(malformedResponse)) {
+                throw failure(LlmFailureType.TIMEOUT, "LLM provider request timed out");
+            }
+            if (hasTransportCause(malformedResponse)) {
+                throw failure(LlmFailureType.TRANSPORT, "LLM provider could not be reached");
+            }
+            throw failure(LlmFailureType.MALFORMED_RESPONSE, "LLM provider returned a malformed response");
+        } catch (RuntimeException malformedResponse) {
+            if (hasTimeoutCause(malformedResponse)) {
+                throw failure(LlmFailureType.TIMEOUT, "LLM provider request timed out");
+            }
+            if (hasTransportCause(malformedResponse)) {
+                throw failure(LlmFailureType.TRANSPORT, "LLM provider could not be reached");
+            }
+            throw failure(LlmFailureType.MALFORMED_RESPONSE, "LLM provider returned a malformed response");
+        }
+    }
+
     private static void validate(LlmChatRequest request) {
         if (request == null) {
             throw configurationFailure("LLM chat request must not be null");
         }
-        if (!SUPPORTED_PROVIDER.equals(request.modelProvider())) {
+        validateCommon(request.modelProvider(), request.modelName(), request.messages(),
+                request.temperature(), request.topP(), request.maxOutputTokens());
+    }
+
+    private static void validateToolRequest(LlmToolChatRequest request) {
+        if (request == null) {
+            throw configurationFailure("LLM tool chat request must not be null");
+        }
+        validateCommon(request.modelProvider(), request.modelName(), request.messages(),
+                request.temperature(), request.topP(), request.maxOutputTokens());
+        if (request.parallelToolCalls()) {
+            throw configurationFailure("parallelToolCalls must be false");
+        }
+        Set<String> seenNames = new HashSet<>();
+        for (LlmToolDefinition tool : request.tools()) {
+            if (tool == null) {
+                throw configurationFailure("tools must not contain null entries");
+            }
+            if (!seenNames.add(tool.name())) {
+                throw configurationFailure("tools must not contain duplicate names");
+            }
+        }
+    }
+
+    private static void validateCommon(
+            String modelProvider,
+            String modelName,
+            List<LlmMessage> messages,
+            BigDecimal temperature,
+            BigDecimal topP,
+            int maxOutputTokens
+    ) {
+        if (!SUPPORTED_PROVIDER.equals(modelProvider)) {
             throw configurationFailure("modelProvider must be openai-compatible");
         }
-        if (request.modelName() == null || request.modelName().isBlank()) {
+        if (modelName == null || modelName.isBlank()) {
             throw configurationFailure("modelName must not be blank");
         }
-        if (request.messages() == null || request.messages().isEmpty()) {
+        if (messages == null || messages.isEmpty()) {
             throw configurationFailure("messages must not be empty");
         }
-        for (LlmMessage message : request.messages()) {
+        for (LlmMessage message : messages) {
             if (message == null) {
                 throw configurationFailure("messages must not contain null entries");
             }
@@ -117,19 +192,48 @@ public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
                 throw configurationFailure("message content must not be blank");
             }
         }
-        if (request.temperature() == null
-                || request.temperature().compareTo(MIN_TEMPERATURE) < 0
-                || request.temperature().compareTo(MAX_TEMPERATURE) > 0) {
+        if (temperature == null
+                || temperature.compareTo(MIN_TEMPERATURE) < 0
+                || temperature.compareTo(MAX_TEMPERATURE) > 0) {
             throw configurationFailure("temperature must be between 0 and 2");
         }
-        if (request.topP() == null
-                || request.topP().compareTo(MIN_TOP_P) <= 0
-                || request.topP().compareTo(MAX_TOP_P) > 0) {
+        if (topP == null
+                || topP.compareTo(MIN_TOP_P) <= 0
+                || topP.compareTo(MAX_TOP_P) > 0) {
             throw configurationFailure("topP must be greater than 0 and at most 1");
         }
-        if (request.maxOutputTokens() < 1) {
+        if (maxOutputTokens < 1) {
             throw configurationFailure("maxOutputTokens must be positive");
         }
+    }
+
+    private static OpenAiChatOptions toolRequestOptions(LlmToolChatRequest request) {
+        var options = OpenAiChatOptions.builder()
+                .model(request.modelName())
+                .temperature(request.temperature().doubleValue())
+                .topP(request.topP().doubleValue())
+                .maxTokens(request.maxOutputTokens())
+                .N(1)
+                .internalToolExecutionEnabled(false);
+        if (!request.tools().isEmpty()) {
+            List<OpenAiApi.FunctionTool> functionTools = request.tools().stream()
+                    .map(tool -> new OpenAiApi.FunctionTool(
+                            OpenAiApi.FunctionTool.Type.FUNCTION,
+                            new OpenAiApi.FunctionTool.Function(
+                                    tool.description(),
+                                    tool.name(),
+                                    tool.inputSchema().toString()
+                            )
+                    ))
+                    .toList();
+            options.tools(functionTools);
+            options.toolChoice("auto");
+            options.parallelToolCalls(false);
+        }
+        if (request.thinkingMode() != null) {
+            options.extraBody(Map.of("thinking", Map.of("type", request.thinkingMode())));
+        }
+        return options.build();
     }
 
     private static OpenAiChatOptions requestOptions(LlmChatRequest request) {
@@ -207,6 +311,55 @@ public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
 
         return new LlmChatResult(
                 content,
+                resolvedModel,
+                finishReason,
+                usage,
+                providerRequestId,
+                latencyMs
+        );
+    }
+
+    private static LlmToolChatResult toToolResult(ChatResponse response, long latencyMs) {
+        if (response == null || response.getResults() == null || response.getResults().size() != 1) {
+            throw failure(
+                    LlmFailureType.MALFORMED_RESPONSE,
+                    "LLM provider response must contain exactly one choice"
+            );
+        }
+
+        Generation generation = response.getResult();
+        AssistantMessage output = generation == null ? null : generation.getOutput();
+        String content = output == null ? null : output.getText();
+        List<LlmToolCall> toolCalls = output == null || output.getToolCalls() == null
+                ? List.of()
+                : output.getToolCalls().stream()
+                .map(tc -> new LlmToolCall(tc.id(), tc.name(), tc.arguments()))
+                .toList();
+        ChatResponseMetadata metadata = response.getMetadata();
+        String resolvedModel = metadata == null ? null : nullIfBlank(metadata.getModel());
+        String providerRequestId = metadata == null ? null : nullIfBlank(metadata.getId());
+        String finishReason = generation == null || generation.getMetadata() == null
+                ? null
+                : nullIfBlank(generation.getMetadata().getFinishReason());
+        if (finishReason != null) {
+            finishReason = finishReason.toLowerCase(Locale.ROOT);
+        }
+
+        LlmTokenUsage usage = tokenUsage(metadata);
+        LlmFailureMetadata failureMetadata = new LlmFailureMetadata(
+                resolvedModel, finishReason, usage, providerRequestId, latencyMs);
+        if ("length".equals(finishReason)) {
+            throw new LlmGatewayException(LlmFailureType.OUTPUT_LIMIT,
+                    "LLM provider reached the output token limit before completing the response", failureMetadata);
+        }
+        if (toolCalls.isEmpty() && (content == null || content.isBlank())) {
+            throw new LlmGatewayException(LlmFailureType.EMPTY_RESPONSE,
+                    "LLM provider returned an empty response", failureMetadata);
+        }
+
+        return new LlmToolChatResult(
+                content,
+                toolCalls,
                 resolvedModel,
                 finishReason,
                 usage,

@@ -28,6 +28,7 @@ public class TaskExecutionProperties {
     private boolean decisionJsonSchemaEnabled;
     private boolean decisionJsonObjectEnabled;
     private boolean providerThinkingDisabled;
+    private String decisionProtocolMode = "STRICT_JSON";
     @Min(1)
     @Max(16384)
     private Integer finalMaxOutputTokens;
@@ -35,6 +36,19 @@ public class TaskExecutionProperties {
     @AssertTrue(message = "decision JSON schema and JSON object modes are mutually exclusive")
     public boolean isDecisionFormatExclusive() {
         return !decisionJsonSchemaEnabled || !decisionJsonObjectEnabled;
+    }
+
+    @AssertTrue(message = "decisionProtocolMode must be STRICT_JSON or NATIVE_TOOL_CALL")
+    public boolean isDecisionProtocolModeValid() {
+        return "STRICT_JSON".equals(decisionProtocolMode) || "NATIVE_TOOL_CALL".equals(decisionProtocolMode);
+    }
+
+    public String getDecisionProtocolMode() {
+        return decisionProtocolMode;
+    }
+
+    public void setDecisionProtocolMode(String decisionProtocolMode) {
+        this.decisionProtocolMode = decisionProtocolMode;
     }
 
     public boolean isDecisionJsonObjectEnabled() {

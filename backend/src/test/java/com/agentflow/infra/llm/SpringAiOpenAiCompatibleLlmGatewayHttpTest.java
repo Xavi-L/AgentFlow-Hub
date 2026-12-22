@@ -368,6 +368,84 @@ class SpringAiOpenAiCompatibleLlmGatewayHttpTest {
         assertFailure(gateway, LlmFailureType.TRANSPORT);
     }
 
+    @Test
+    void shouldSerializeNativeFunctionToolsAndParseOpenAiToolCallsOverHttp() throws Exception {
+        try (LocalChatStub stub = new LocalChatStub()) {
+            stub.respond(200, """
+                    {
+                      "id": "chatcmpl-native-1",
+                      "object": "chat.completion",
+                      "created": 1700000000,
+                      "model": "glm-5.2",
+                      "choices": [
+                        {
+                          "index": 0,
+                          "message": {
+                            "role": "assistant",
+                            "content": null,
+                            "tool_calls": [
+                              {
+                                "id": "call_native_1",
+                                "type": "function",
+                                "function": {
+                                  "name": "order_query",
+                                  "arguments": "{\\"orderNo\\":\\"order_1024\\"}"
+                                }
+                              }
+                            ]
+                          },
+                          "finish_reason": "tool_calls"
+                        }
+                      ],
+                      "usage": {
+                        "prompt_tokens": 120,
+                        "completion_tokens": 18,
+                        "total_tokens": 138
+                      }
+                    }
+                    """, Duration.ZERO);
+            LlmGateway gateway = gateway(stub.baseUrl(), "test-key", Duration.ofSeconds(5));
+            JsonNode schema = OBJECT_MAPPER.readTree("""
+                    {"type":"object","properties":{"orderNo":{"type":"string"}},"required":["orderNo"]}
+                    """);
+
+            LlmToolChatResult result = gateway.chatWithTools(new LlmToolChatRequest(
+                    "openai-compatible",
+                    "glm-5.2",
+                    List.of(
+                            new LlmMessage(LlmMessageRole.SYSTEM, "System instructions"),
+                            new LlmMessage(LlmMessageRole.USER, "Check order_1024")
+                    ),
+                    List.of(new LlmToolDefinition("order_query", "Lookup order status", schema)),
+                    false,
+                    new BigDecimal("0.2"),
+                    new BigDecimal("0.8"),
+                    1024,
+                    "disabled",
+                    null
+            ));
+
+            assertThat(stub.requestCount()).isEqualTo(1);
+            JsonNode body = OBJECT_MAPPER.readTree(stub.capturedRequest().body());
+            assertThat(body.path("parallel_tool_calls").asBoolean()).isFalse();
+            assertThat(body.path("tool_choice").asText()).isEqualTo("auto");
+            assertThat(body.has("response_format")).isFalse();
+            assertThat(body.path("thinking").path("type").asText()).isEqualTo("disabled");
+            assertThat(body.path("tools")).hasSize(1);
+            assertThat(body.path("tools").get(0).path("type").asText()).isEqualTo("function");
+            assertThat(body.path("tools").get(0).path("function").path("name").asText()).isEqualTo("order_query");
+            assertThat(body.path("tools").get(0).path("function").path("description").asText())
+                    .isEqualTo("Lookup order status");
+            assertThat(body.path("tools").get(0).path("function").path("parameters").path("required").get(0).asText())
+                    .isEqualTo("orderNo");
+
+            assertThat(result.toolCalls()).containsExactly(
+                    new LlmToolCall("call_native_1", "order_query", "{\"orderNo\":\"order_1024\"}"));
+            assertThat(result.finishReason()).isEqualTo("tool_calls");
+            assertThat(result.usage()).isEqualTo(LlmTokenUsage.known(120, 18, 138));
+        }
+    }
+
     private static void assertMessage(JsonNode body, int index, String role, String content) {
         assertThat(body.path("messages").path(index).path("role").textValue()).isEqualTo(role);
         assertThat(body.path("messages").path(index).path("content").textValue()).isEqualTo(content);

@@ -125,6 +125,42 @@ class AgentExecutionSettingsPolicyTest {
         assertThatThrownBy(() -> value.sources().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
 
+    @Test
+    void shouldGateNativeToolCallingBehindModelCapabilitiesAndFallbackDeploymentDefault() {
+        defaults.setDecisionProtocolMode("NATIVE_TOOL_CALL");
+        limits.setNativeToolCallingModels(Set.of("glm-5.2"));
+
+        AgentApp unverified = agent();
+        var inheritedUnverified = policy.resolve(unverified);
+        assertThat(inheritedUnverified.decisionProtocolMode()).isEqualTo("STRICT_JSON");
+        assertThat(inheritedUnverified.sources()).containsEntry("decisionProtocolMode", "DEPLOYMENT_DEFAULT_FALLBACK");
+        assertThat(policy.executionOptions("local-model").capabilities().nativeToolCalling()).isFalse();
+        assertThat(policy.executionOptions("local-model").defaults().decisionProtocolMode()).isEqualTo("STRICT_JSON");
+
+        unverified.setDecisionProtocolMode("NATIVE_TOOL_CALL");
+        assertThatThrownBy(() -> policy.resolve(unverified))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(com.agentflow.common.error.ErrorCode.DECISION_PROTOCOL_UNSUPPORTED));
+
+        unverified.setDecisionProtocolMode("UNKNOWN_MODE");
+        assertThatThrownBy(() -> policy.resolve(unverified))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(com.agentflow.common.error.ErrorCode.DECISION_PROTOCOL_UNSUPPORTED));
+
+        AgentApp verified = agent();
+        verified.setModelName("glm-5.2");
+        assertThat(policy.executionOptions("glm-5.2").capabilities().nativeToolCalling()).isTrue();
+        assertThat(policy.executionOptions("glm-5.2").defaults().decisionProtocolMode()).isEqualTo("NATIVE_TOOL_CALL");
+        var inheritedVerified = policy.resolve(verified);
+        assertThat(inheritedVerified.decisionProtocolMode()).isEqualTo("NATIVE_TOOL_CALL");
+        assertThat(inheritedVerified.sources()).containsEntry("decisionProtocolMode", "DEPLOYMENT_DEFAULT");
+
+        verified.setDecisionProtocolMode("STRICT_JSON");
+        var explicitStrict = policy.resolve(verified);
+        assertThat(explicitStrict.decisionProtocolMode()).isEqualTo("STRICT_JSON");
+        assertThat(explicitStrict.sources()).containsEntry("decisionProtocolMode", "AGENT_OVERRIDE");
+    }
+
     private static AgentApp agent() {
         AgentApp agent = new AgentApp();
         agent.setModelName("local-model");

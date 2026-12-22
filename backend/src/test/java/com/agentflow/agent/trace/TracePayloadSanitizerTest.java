@@ -302,6 +302,44 @@ class TracePayloadSanitizerTest {
         assertThat(safe).doesNotContain("internal.example", "Bearer", "top-secret");
     }
 
+    @Test
+    void shouldAllowSanitizedNativeToolCallingRequestAndRejectLeakedFieldsOrParallelTrue() throws Exception {
+        ObjectNode request = validLlmRequest();
+        request.put("decisionProtocolMode", "NATIVE_TOOL_CALL");
+        request.put("parallelToolCalls", false);
+        ObjectNode tool = request.putArray("tools").addObject();
+        tool.put("name", "order_query");
+        tool.put("description", "Lookup order");
+        tool.putObject("inputSchema").put("type", "object");
+
+        JsonNode sanitized = objectMapper.readTree(
+                sanitizer(new TracePayloadProperties()).sanitizeLlmRequestSnapshot(request, "LLM request"));
+        assertThat(sanitized.path("decisionProtocolMode").asText()).isEqualTo("NATIVE_TOOL_CALL");
+        assertThat(sanitized.path("parallelToolCalls").asBoolean()).isFalse();
+        assertThat(sanitized.path("tools")).hasSize(1);
+
+        ObjectNode leaked = request.deepCopy();
+        ((ObjectNode) leaked.path("tools").get(0)).put("endpointUrl", "https://internal.example/mcp");
+        assertThatThrownBy(() -> sanitizer(new TracePayloadProperties())
+                .sanitizeLlmRequestSnapshot(leaked, "LLM request"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("unsupported field");
+
+        ObjectNode parallelTrue = request.deepCopy();
+        parallelTrue.put("parallelToolCalls", true);
+        assertThatThrownBy(() -> sanitizer(new TracePayloadProperties())
+                .sanitizeLlmRequestSnapshot(parallelTrue, "LLM request"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("parallelToolCalls must be false");
+
+        ObjectNode mixedFormat = request.deepCopy();
+        mixedFormat.put("responseFormat", "json_object");
+        assertThatThrownBy(() -> sanitizer(new TracePayloadProperties())
+                .sanitizeLlmRequestSnapshot(mixedFormat, "LLM request"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("native tool calling cannot combine");
+    }
+
     private ObjectNode validLlmRequest() {
         ObjectNode request = objectMapper.createObjectNode();
         request.putArray("messages")

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Json } from './types'
 import {
+  decisionProtocolLabel,
+  extractDecisionProtocolMode,
   extractSnapshotTools,
   resolveToolSource,
   toolSourceLabel,
@@ -188,5 +190,16 @@ describe('toolSourceLabel', () => {
   it('labels everything else as BUILTIN', () => {
     expect(toolSourceLabel({ toolType: 'BUILTIN', mcpServerCode: null })).toBe('BUILTIN')
     expect(toolSourceLabel({ toolType: 'unknown', mcpServerCode: null })).toBe('BUILTIN')
+  })
+})
+
+describe('extractDecisionProtocolMode', () => {
+  it('defaults legacy or missing snapshots to STRICT_JSON and reads NATIVE_TOOL_CALL', () => {
+    expect(extractDecisionProtocolMode(null)).toBe('STRICT_JSON')
+    expect(extractDecisionProtocolMode({ executionSettings: {} })).toBe('STRICT_JSON')
+    expect(extractDecisionProtocolMode({ executionSettings: { decisionProtocolMode: 'STRICT_JSON' } })).toBe('STRICT_JSON')
+    expect(extractDecisionProtocolMode({ executionSettings: { decisionProtocolMode: 'NATIVE_TOOL_CALL' } })).toBe('NATIVE_TOOL_CALL')
+    expect(decisionProtocolLabel('NATIVE_TOOL_CALL')).toContain('NATIVE_TOOL_CALL')
+    expect(decisionProtocolLabel('STRICT_JSON')).toContain('STRICT_JSON')
   })
 })

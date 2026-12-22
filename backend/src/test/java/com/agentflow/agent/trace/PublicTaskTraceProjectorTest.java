@@ -321,6 +321,47 @@ class PublicTaskTraceProjectorTest {
         assertThat(sanitized.path("mcpServerCode").asText()).isEqualTo("v10a-demo");
     }
 
+    @Test
+    void shouldProjectDecisionProtocolModeAndSanitizedNativeToolsWithoutLeakingInternalFields() throws Exception {
+        ObjectNode tool = objectMapper.createObjectNode();
+        tool.put("name", "order_query");
+        tool.put("description", "Lookup order");
+        tool.putObject("inputSchema").put("type", "object");
+        tool.put("endpointUrl", "https://internal.example/mcp");
+        tool.put("secretRef", "secret-ref");
+        ObjectNode request = objectMapper.createObjectNode();
+        request.put("modelProvider", "openai-compatible");
+        request.put("modelName", "glm-5.2");
+        request.put("decisionProtocolMode", "NATIVE_TOOL_CALL");
+        request.put("parallelToolCalls", false);
+        request.putArray("tools").add(tool);
+        request.putArray("messages").addObject().put("role", "USER").put("content", "Check order_1024");
+
+        JsonNode projected = projectRequest(request, "DECISION");
+        assertThat(projected.path("decisionProtocolMode").asText()).isEqualTo("NATIVE_TOOL_CALL");
+        assertThat(projected.path("parallelToolCalls").asBoolean()).isFalse();
+        assertThat(projected.path("tools")).hasSize(1);
+        assertThat(projected.path("tools").get(0).path("name").asText()).isEqualTo("order_query");
+        assertThat(projected.path("tools").get(0).has("endpointUrl")).isFalse();
+        assertThat(projected.path("tools").get(0).has("secretRef")).isFalse();
+
+        JsonNode snapshot = traces.executionSnapshot("""
+                {
+                  "snapshotVersion":"agent-task-snapshot-v2",
+                  "agent":{"agentId":"1","systemPrompt":"p","status":"ACTIVE","maxDecisionTurns":6,"maxToolCalls":4,"maxTotalTokens":8000,"timeoutSeconds":120},
+                  "runtime":{"decisionProtocolVersion":"agent-decision-json-v1","promptRulesVersion":"agent-runtime-rules-v2","applicationRevision":"rev"},
+                  "chatModel":{"profileCode":"openai-compatible-default","provider":"openai-compatible","model":"glm-5.2","temperature":0.2,"topP":0.8,"contextWindow":32768,"supportsUsage":true},
+                  "executionSettings":{"policyVersion":"agent-execution-policy-v1","decisionMaxOutputTokens":512,"finalMaxOutputTokens":2000,"decisionResponseFormat":"PROMPT_ONLY","thinkingMode":"PROVIDER_DEFAULT","modelCallTimeoutSeconds":30,"decisionProtocolMode":"NATIVE_TOOL_CALL","sources":{"decisionProtocolMode":"AGENT_OVERRIDE"}},
+                  "retrieval":{"topK":5,"similarityThreshold":0.2,"useRerank":false,"knowledgeBases":[]},
+                  "tools":[]
+                }
+                """);
+        assertThat(snapshot.path("executionSettings").path("decisionProtocolMode").asText())
+                .isEqualTo("NATIVE_TOOL_CALL");
+        assertThat(snapshot.path("executionSettings").path("sources").path("decisionProtocolMode").asText())
+                .isEqualTo("AGENT_OVERRIDE");
+    }
+
     private TaskTraceView.ToolCall toolCall(long id, long toolId, String toolCode) {
         OffsetDateTime now = OffsetDateTime.now();
         return new TaskTraceView.ToolCall(id, toolId, toolCode, toolCode,

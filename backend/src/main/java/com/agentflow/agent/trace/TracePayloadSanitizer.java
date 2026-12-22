@@ -61,11 +61,16 @@ public class TracePayloadSanitizer {
             "responseschema",
             "responseformat",
             "thinkingmode",
-            "timeoutseconds"
+            "timeoutseconds",
+            "decisionprotocolmode",
+            "tools",
+            "paralleltoolcalls"
     );
     private static final Set<String> LLM_MESSAGE_FIELDS = Set.of("role", "content");
     private static final Set<String> LLM_MESSAGE_ROLES = Set.of("SYSTEM", "USER", "ASSISTANT");
     private static final Set<String> LLM_RESPONSE_SCHEMA_FIELDS = Set.of("name", "schema");
+    private static final Set<String> LLM_TOOL_SUMMARY_FIELDS = Set.of("name", "description", "inputschema");
+    private static final Set<String> DECISION_PROTOCOL_MODES = Set.of("STRICT_JSON", "NATIVE_TOOL_CALL");
     private static final Pattern LLM_RESPONSE_SCHEMA_NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final Pattern SENSITIVE_KEY_VALUE = Pattern.compile(
             "(?is)\\b(?:authorization|proxy[-_ ]authorization|cookie|set[-_ ]cookie|"
@@ -141,6 +146,21 @@ public class TracePayloadSanitizer {
                     }
                     yield timeout;
                 }
+                case "decisionprotocolmode" -> {
+                    JsonNode mode = requireNonBlankText(field.getValue(), label + "." + field.getKey());
+                    if (!DECISION_PROTOCOL_MODES.contains(mode.textValue())) {
+                        throw new IllegalArgumentException(
+                                label + ".decisionProtocolMode must be STRICT_JSON or NATIVE_TOOL_CALL");
+                    }
+                    yield mode;
+                }
+                case "tools" -> sanitizeLlmToolDefinitions(field.getValue(), label + "." + field.getKey());
+                case "paralleltoolcalls" -> {
+                    if (field.getValue() == null || !field.getValue().isBoolean() || field.getValue().booleanValue()) {
+                        throw new IllegalArgumentException(label + ".parallelToolCalls must be false");
+                    }
+                    yield field.getValue().deepCopy();
+                }
                 default -> throw new IllegalStateException("Unhandled LLM request snapshot field");
             };
             projected.set(field.getKey(), safeValue);
@@ -150,6 +170,11 @@ public class TracePayloadSanitizer {
         }
         if (seen.contains("responseformat") && seen.contains("responseschema")) {
             throw new IllegalArgumentException(label + " responseFormat and responseSchema are mutually exclusive");
+        }
+        if ((seen.contains("tools") || "NATIVE_TOOL_CALL".equals(projected.path("decisionProtocolMode").asText(null)))
+                && (seen.contains("responseformat") || seen.contains("responseschema"))) {
+            throw new IllegalArgumentException(
+                    label + " native tool calling cannot combine with responseFormat or responseSchema");
         }
         return sanitizeToJson(projected, properties.getLargeMaxBytes(), label);
     }
@@ -283,6 +308,43 @@ public class TracePayloadSanitizer {
             throw new IllegalArgumentException(label + " must be " + expected);
         }
         return value.deepCopy();
+    }
+
+    private ArrayNode sanitizeLlmToolDefinitions(JsonNode value, String label) {
+        if (value == null || !value.isArray()) {
+            throw new IllegalArgumentException(label + " must be an array");
+        }
+        ArrayNode result = objectMapper.createArrayNode();
+        for (JsonNode item : value) {
+            if (!item.isObject()) {
+                throw new IllegalArgumentException(label + " entries must be objects");
+            }
+            ObjectNode tool = objectMapper.createObjectNode();
+            Set<String> seen = new HashSet<>();
+            for (Map.Entry<String, JsonNode> field : item.properties()) {
+                String normalized = normalizeKey(field.getKey());
+                if (!LLM_TOOL_SUMMARY_FIELDS.contains(normalized) || !seen.add(normalized)) {
+                    throw new IllegalArgumentException(label + " contains an unsupported field: " + field.getKey());
+                }
+                JsonNode safe = switch (normalized) {
+                    case "name" -> requireNonBlankText(field.getValue(), label + ".name");
+                    case "description" -> {
+                        if (field.getValue() == null || !field.getValue().isTextual()) {
+                            throw new IllegalArgumentException(label + ".description must be text");
+                        }
+                        yield field.getValue().deepCopy();
+                    }
+                    case "inputschema" -> requireObject(field.getValue(), label + ".inputSchema").deepCopy();
+                    default -> throw new IllegalStateException("Unhandled LLM tool summary field");
+                };
+                tool.set(field.getKey(), safe);
+            }
+            if (!seen.contains("name") || !seen.contains("inputschema")) {
+                throw new IllegalArgumentException(label + " entries require name and inputSchema");
+            }
+            result.add(tool);
+        }
+        return result;
     }
 
     private static JsonNode sanitizeLlmResponseSchema(JsonNode value, String label) {
