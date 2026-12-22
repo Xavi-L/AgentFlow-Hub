@@ -32,6 +32,12 @@ public class TaskExecutionProperties {
     @Min(1)
     @Max(16384)
     private Integer finalMaxOutputTokens;
+    @Min(1)
+    @Max(20)
+    private int maxConversationHistoryTurns = 6;
+    @Min(128)
+    @Max(16384)
+    private int maxConversationHistoryTokens = 2048;
 
     @AssertTrue(message = "decision JSON schema and JSON object modes are mutually exclusive")
     public boolean isDecisionFormatExclusive() {
@@ -89,5 +95,21 @@ public class TaskExecutionProperties {
 
     public void setDecisionMaxOutputTokens(int decisionMaxOutputTokens) {
         this.decisionMaxOutputTokens = decisionMaxOutputTokens;
+    }
+
+    public int getMaxConversationHistoryTurns() {
+        return maxConversationHistoryTurns;
+    }
+
+    public void setMaxConversationHistoryTurns(int maxConversationHistoryTurns) {
+        this.maxConversationHistoryTurns = maxConversationHistoryTurns;
+    }
+
+    public int getMaxConversationHistoryTokens() {
+        return maxConversationHistoryTokens;
+    }
+
+    public void setMaxConversationHistoryTokens(int maxConversationHistoryTokens) {
+        this.maxConversationHistoryTokens = maxConversationHistoryTokens;
     }
 }

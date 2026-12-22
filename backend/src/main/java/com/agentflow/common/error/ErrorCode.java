@@ -28,6 +28,21 @@ public enum ErrorCode {
             "Decision protocol mode is not supported for the selected model",
             400
     ),
+    CONVERSATION_NOT_FOUND(
+            "CONVERSATION_NOT_FOUND",
+            "Conversation not found",
+            404
+    ),
+    CONVERSATION_ARCHIVED(
+            "CONVERSATION_ARCHIVED",
+            "Conversation is archived",
+            409
+    ),
+    CONVERSATION_TASK_IN_PROGRESS(
+            "CONVERSATION_TASK_IN_PROGRESS",
+            "Conversation already has an active task in progress",
+            409
+    ),
     TASK_IDEMPOTENCY_CONFLICT(
             "TASK_IDEMPOTENCY_CONFLICT",
             "Idempotency key was already used for a different task request",

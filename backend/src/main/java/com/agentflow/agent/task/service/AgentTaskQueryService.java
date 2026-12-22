@@ -31,4 +31,9 @@ public class AgentTaskQueryService {
         AgentTask task = taskMapper.selectById(taskId);
         return task != null && task.getCancelRequestedAt() != null;
     }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true, timeout = 5)
+    public boolean hasActiveTaskInConversation(long conversationId) {
+        return taskMapper.countActiveByConversationId(conversationId) > 0;
+    }
 }

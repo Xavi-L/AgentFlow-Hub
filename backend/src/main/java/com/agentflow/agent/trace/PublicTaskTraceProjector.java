@@ -117,6 +117,17 @@ public class PublicTaskTraceProjector {
                     "toolType", "mcpServerId", "mcpServerCode"));
         }
         result.set("tools", tools);
+        if (snapshot.path("conversationContext").isObject()) {
+            ObjectNode conversation = pick(snapshot.path("conversationContext"),
+                    "conversationId", "turnIndex", "windowPolicyVersion",
+                    "maxHistoryTurns", "maxHistoryTokens", "omittedTurnCount");
+            ArrayNode historyTurns = objectMapper.createArrayNode();
+            for (JsonNode turn : snapshot.path("conversationContext").path("historyTurns")) {
+                historyTurns.add(pick(turn, "taskId", "turnIndex", "userInput", "finalAnswer"));
+            }
+            conversation.set("historyTurns", historyTurns);
+            result.set("conversationContext", conversation);
+        }
         return result;
     }
 

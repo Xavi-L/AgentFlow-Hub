@@ -15,12 +15,19 @@ public record AgentTaskExecutionSnapshot(
         ChatModelSnapshot chatModel,
         RetrievalSnapshot retrieval,
         List<ToolSnapshot> tools,
-        @JsonInclude(JsonInclude.Include.NON_NULL) ResolvedAgentExecutionSettings executionSettings
+        @JsonInclude(JsonInclude.Include.NON_NULL) ResolvedAgentExecutionSettings executionSettings,
+        @JsonInclude(JsonInclude.Include.NON_NULL) ConversationContextSnapshot conversationContext
 ) {
     /** Historical v1 snapshots had no per-Agent execution settings. Never invent their past values. */
     public AgentTaskExecutionSnapshot(String snapshotVersion, AgentSnapshot agent, RuntimeSnapshot runtime,
             ChatModelSnapshot chatModel, RetrievalSnapshot retrieval, List<ToolSnapshot> tools) {
-        this(snapshotVersion, agent, runtime, chatModel, retrieval, tools, null);
+        this(snapshotVersion, agent, runtime, chatModel, retrieval, tools, null, null);
+    }
+
+    public AgentTaskExecutionSnapshot(String snapshotVersion, AgentSnapshot agent, RuntimeSnapshot runtime,
+            ChatModelSnapshot chatModel, RetrievalSnapshot retrieval, List<ToolSnapshot> tools,
+            ResolvedAgentExecutionSettings executionSettings) {
+        this(snapshotVersion, agent, runtime, chatModel, retrieval, tools, executionSettings, null);
     }
 
     public AgentTaskExecutionSnapshot {
@@ -30,6 +37,19 @@ public record AgentTaskExecutionSnapshot(
         Objects.requireNonNull(chatModel, "chatModel must not be null");
         Objects.requireNonNull(retrieval, "retrieval must not be null");
         tools = List.copyOf(tools);
+    }
+
+    public AgentTaskExecutionSnapshot withConversationContext(ConversationContextSnapshot context) {
+        return new AgentTaskExecutionSnapshot(
+                snapshotVersion,
+                agent,
+                runtime,
+                chatModel,
+                retrieval,
+                tools,
+                executionSettings,
+                context
+        );
     }
 
     public record AgentSnapshot(
@@ -127,6 +147,50 @@ public record AgentTaskExecutionSnapshot(
         @Override
         public JsonNode inputSchema() {
             return inputSchema.deepCopy();
+        }
+    }
+
+    public record ConversationContextSnapshot(
+            String conversationId,
+            int turnIndex,
+            String windowPolicyVersion,
+            int maxHistoryTurns,
+            int maxHistoryTokens,
+            int omittedTurnCount,
+            List<ConversationTurnSnapshot> historyTurns
+    ) {
+        public ConversationContextSnapshot {
+            requireText(conversationId, "conversationId");
+            if (turnIndex < 1) {
+                throw new IllegalArgumentException("turnIndex must be >= 1");
+            }
+            requireText(windowPolicyVersion, "windowPolicyVersion");
+            if (maxHistoryTurns < 1) {
+                throw new IllegalArgumentException("maxHistoryTurns must be >= 1");
+            }
+            if (maxHistoryTokens < 1) {
+                throw new IllegalArgumentException("maxHistoryTokens must be >= 1");
+            }
+            if (omittedTurnCount < 0) {
+                throw new IllegalArgumentException("omittedTurnCount must be >= 0");
+            }
+            historyTurns = List.copyOf(Objects.requireNonNull(historyTurns, "historyTurns must not be null"));
+        }
+    }
+
+    public record ConversationTurnSnapshot(
+            String taskId,
+            int turnIndex,
+            String userInput,
+            String finalAnswer
+    ) {
+        public ConversationTurnSnapshot {
+            requireText(taskId, "taskId");
+            if (turnIndex < 1) {
+                throw new IllegalArgumentException("turnIndex must be >= 1");
+            }
+            requireText(userInput, "userInput");
+            requireText(finalAnswer, "finalAnswer");
         }
     }
 

@@ -103,3 +103,39 @@ export function extractDecisionProtocolMode(executionSnapshot: Json | null | und
 export function decisionProtocolLabel(mode: string): string {
   return mode === 'NATIVE_TOOL_CALL' ? '原生 Tool Calling (NATIVE_TOOL_CALL)' : '严格 JSON (STRICT_JSON)'
 }
+
+export interface SnapshotConversationContext {
+  conversationId: string
+  turnIndex: number
+  windowPolicyVersion: string | null
+  maxHistoryTurns: number | null
+  maxHistoryTokens: number | null
+  omittedTurnCount: number
+  historyTurnCount: number
+}
+
+export function extractConversationContext(executionSnapshot: Json | null | undefined): SnapshotConversationContext | null {
+  if (executionSnapshot === null || typeof executionSnapshot !== 'object' || Array.isArray(executionSnapshot)) {
+    return null
+  }
+  const raw = (executionSnapshot as { [key: string]: Json }).conversationContext
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null
+  }
+  const record = raw as { [key: string]: Json }
+  const conversationId = nonEmptyString(record.conversationId)
+  const turnIndex = typeof record.turnIndex === 'number' && Number.isInteger(record.turnIndex) && record.turnIndex >= 1
+    ? record.turnIndex
+    : null
+  if (!conversationId || turnIndex === null) return null
+  const historyTurns = Array.isArray(record.historyTurns) ? record.historyTurns : []
+  return {
+    conversationId,
+    turnIndex,
+    windowPolicyVersion: nonEmptyString(record.windowPolicyVersion),
+    maxHistoryTurns: typeof record.maxHistoryTurns === 'number' ? record.maxHistoryTurns : null,
+    maxHistoryTokens: typeof record.maxHistoryTokens === 'number' ? record.maxHistoryTokens : null,
+    omittedTurnCount: typeof record.omittedTurnCount === 'number' && record.omittedTurnCount >= 0 ? record.omittedTurnCount : 0,
+    historyTurnCount: historyTurns.length,
+  }
+}

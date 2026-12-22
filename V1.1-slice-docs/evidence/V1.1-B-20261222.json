@@ -1,0 +1,91 @@
+{
+  "slice": "V1.1-B",
+  "date": "2026-12-22",
+  "baseCommit": "a6454eb",
+  "migration": "V26__create_agent_conversation.sql",
+  "unitAndBuild": {
+    "backendFocused": {
+      "passed": 94,
+      "failed": 0,
+      "errors": 0
+    },
+    "backendFullDefault": {
+      "run": 1114,
+      "passed": 1007,
+      "skippedOptInPg": 107,
+      "failed": 0,
+      "errors": 0
+    },
+    "frontend": {
+      "files": 13,
+      "passed": 151,
+      "failed": 0,
+      "build": "PASSED (vue-tsc --noEmit && vite build, 2.08s)"
+    },
+    "python": {
+      "scripts": "55/55 PASSED",
+      "demoMcpServer": "23/23 PASSED"
+    }
+  },
+  "postgres18Integration": {
+    "command": "bash scripts/v11b-conversation-acceptance.sh",
+    "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v11b-conversation.Evkip2",
+    "testsRun": 42,
+    "passed": 42,
+    "failures": 0,
+    "errors": 0,
+    "covers": [
+      "Flyway V1-V26 including uk_agent_task_conversation_active partial unique index",
+      "Two-turn clarification -> order_1024 -> order_query -> [S1] citation -> effectiveConfigHash parity -> post-delete Trace/Episode immutability",
+      "Owner isolation & cross-agent rejection (404 CONVERSATION_NOT_FOUND), archive guard (409 CONVERSATION_ARCHIVED), idempotency conversationId conflict (409 TASK_IDEMPOTENCY_CONFLICT)",
+      "4-thread concurrent submission race (1x 201 + 3x 409 CONVERSATION_TASK_IN_PROGRESS), sequential guard, and direct DB unique index enforcement",
+      "Exclusion of FAILED/CANCELLED turns, sliding window turn/token bounds, omittedTurnCount, credential & hidden-thinking redaction"
+    ]
+  },
+  "controlledBrowserE2E": {
+    "command": "bash scripts/v11b-browser-acceptance.sh",
+    "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v11b-browser.NJV6OF",
+    "status": "PASSED",
+    "passed": 1,
+    "failed": 0,
+    "boundary": "Real disposable PostgreSQL 18 (V1-V26), real backend HTTP/JWT/Conversation/Task/ToolRuntime/SSE/Trace, Vite + Chromium; controlled LLM and vector edges"
+  },
+  "regressions": {
+    "v03aPostgres10Classes": {
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v03a-postgres.MmOpKQ",
+      "result": "10/10 classes, 100/100 PASSED"
+    },
+    "v02aRestartRecovery": {
+      "evidenceDir": "/private/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v02a-v_f2nf6h",
+      "result": "17/17 PASSED (A01-A17)"
+    },
+    "v02bInterruption": {
+      "evidenceDir": "/private/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v02a-q0__9h6s",
+      "result": "10/10 PASSED (B01-B10)"
+    },
+    "v10aMcpPostgres": {
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v10a-mcp.abYh0j",
+      "result": "7/7 PASSED"
+    },
+    "v10bMcpExecutionPostgres": {
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v10b-mcp.pIbPCU",
+      "result": "9/9 PASSED"
+    },
+    "v11aNativeToolCallingPostgres": {
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v11a-native.bP9Wx4",
+      "result": "19/19 PASSED"
+    },
+    "v10cMcpBrowser": {
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v10c-browser.DKhMvu",
+      "result": "4/4 PASSED"
+    },
+    "v46Browser": {
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v46-browser.48XId8",
+      "result": "23/23 PASSED"
+    },
+    "v48FailureRecoveryBrowser": {
+      "evidenceDir": "/private/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v48-browser.h4xlAr",
+      "result": "22/22 PASSED (storage-evidence: PASS)"
+    }
+  }
+}

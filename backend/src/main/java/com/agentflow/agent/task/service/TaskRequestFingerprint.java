@@ -28,17 +28,30 @@ public class TaskRequestFingerprint {
     }
 
     public Fingerprint calculate(long agentId, String originalInput) {
-        return calculate(agentId, originalInput, null);
+        return calculate(agentId, originalInput, null, null);
     }
 
     /** The legacy absent/null branch retains its exact JSON and hash; explicit selection has a new domain. */
     public Fingerprint calculate(long agentId, String originalInput, Long configVersionId) {
+        return calculate(agentId, originalInput, configVersionId, null);
+    }
+
+    /** Conversation-scoped requests use a dedicated version domain while legacy single-turn hashes stay unchanged. */
+    public Fingerprint calculate(long agentId, String originalInput, Long configVersionId, Long conversationId) {
         if (agentId <= 0) {
             throw new IllegalArgumentException("agentId must be positive");
         }
         Objects.requireNonNull(originalInput, "originalInput must not be null");
         Map<String, String> canonicalRequest = new TreeMap<>();
-        canonicalRequest.put("version", configVersionId == null ? VERSION : "agent-task-request-config-v1");
+        if (conversationId != null) {
+            if (conversationId <= 0) {
+                throw new IllegalArgumentException("conversationId must be positive");
+            }
+            canonicalRequest.put("version", "agent-task-request-conversation-v1");
+            canonicalRequest.put("conversationId", conversationId.toString());
+        } else {
+            canonicalRequest.put("version", configVersionId == null ? VERSION : "agent-task-request-config-v1");
+        }
         if (configVersionId != null) {
             if (configVersionId <= 0) throw new IllegalArgumentException("configVersionId must be positive");
             canonicalRequest.put("configVersionId", configVersionId.toString());

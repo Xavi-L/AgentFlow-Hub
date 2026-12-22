@@ -201,7 +201,14 @@ test('a real task freezes advanced settings and final generation keeps them afte
   const runningTrace = await get(page, `/tasks/${taskId}/trace`)
   expect(runningTrace.executionSnapshot.snapshotVersion).toBe('agent-task-snapshot-v2')
   expect(runningTrace.executionSnapshot.executionSettings).toMatchObject({ policyVersion: 'agent-execution-policy-v1', ...custom })
-  expect(Object.values(runningTrace.executionSnapshot.executionSettings.sources)).toEqual(Array(5).fill('AGENT_OVERRIDE'))
+  expect(runningTrace.executionSnapshot.executionSettings.sources).toEqual({
+    decisionMaxOutputTokens: 'AGENT_OVERRIDE',
+    finalMaxOutputTokens: 'AGENT_OVERRIDE',
+    decisionResponseFormat: 'AGENT_OVERRIDE',
+    thinkingMode: 'AGENT_OVERRIDE',
+    modelCallTimeoutSeconds: 'AGENT_OVERRIDE',
+    decisionProtocolMode: 'DEPLOYMENT_DEFAULT',
+  })
   await page.goto(`/agents/${id}`)
   await openAdvanced(page)
   await expect(page.getByTestId('agent-execution-effective')).toBeVisible()

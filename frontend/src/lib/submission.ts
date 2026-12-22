@@ -5,7 +5,7 @@ import { resourceId } from './sequence'
 import type { Task } from './types'
 
 const STORAGE_KEY = 'agentflow.pending-task.v1'
-export interface PendingSubmission { ownerId: string; agentId: string; userInput: string; key: string }
+export interface PendingSubmission { ownerId: string; agentId: string; userInput: string; key: string; conversationId?: string }
 export const submission = reactive<{ pending: PendingSubmission | null; busy: boolean; error: string }>({ pending: null, busy: false, error: '' })
 let inFlight: Promise<Task> | null = null
 
@@ -21,7 +21,8 @@ try {
   const saved = storage()?.getItem(STORAGE_KEY)
   const value = saved ? JSON.parse(saved) : null
   if (value && hasSession() && value.ownerId === session.user?.id && typeof value.userInput === 'string'
-    && typeof value.key === 'string' && value.key && resourceId(value.agentId)) submission.pending = value
+    && typeof value.key === 'string' && value.key && resourceId(value.agentId)
+    && (value.conversationId === undefined || resourceId(value.conversationId))) submission.pending = value
   else storage()?.removeItem(STORAGE_KEY)
 } catch { savePending(null) }
 
@@ -30,27 +31,40 @@ export function abandonSubmission(): void {
   savePending(null)
   submission.error = ''
 }
-export function submitTask(agentId: string, userInput: string): Promise<Task> {
+export function submitTask(agentId: string, userInput: string, conversationId?: string): Promise<Task> {
   if (!hasSession() || !session.user) return Promise.reject(new ApiError('请先登录', 401))
   resourceId(agentId)
+  const normalizedConversationId = conversationId ? resourceId(conversationId) : undefined
   const pending = submission.pending
-  if (pending && (pending.agentId !== agentId || pending.userInput !== userInput || pending.ownerId !== session.user.id)) {
+  if (pending && (pending.agentId !== agentId || pending.userInput !== userInput
+    || (pending.conversationId || undefined) !== normalizedConversationId
+    || pending.ownerId !== session.user.id)) {
     return Promise.reject(new Error('上一请求结果未知，请先用原请求重试或明确放弃后再提交'))
   }
   if (inFlight) return inFlight
-  if (!pending) savePending({ ownerId: session.user.id, agentId, userInput, key: crypto.randomUUID() })
+  if (!pending) {
+    savePending({
+      ownerId: session.user.id,
+      agentId,
+      userInput,
+      key: crypto.randomUUID(),
+      ...(normalizedConversationId ? { conversationId: normalizedConversationId } : {}),
+    })
+  }
   return sendPending()
 }
 export function retrySubmission(): Promise<Task> {
   if (!submission.pending) return Promise.reject(new Error('没有待确认的创建请求'))
-  return submitTask(submission.pending.agentId, submission.pending.userInput)
+  return submitTask(submission.pending.agentId, submission.pending.userInput, submission.pending.conversationId)
 }
 function sendPending(): Promise<Task> {
   const pending = submission.pending!
   const version = sessionRevision()
   submission.busy = true
   submission.error = ''
-  const attempt = api.createTask(pending.agentId, pending.userInput, pending.key).then((task) => {
+  const attempt = (pending.conversationId
+    ? api.createTask(pending.agentId, pending.userInput, pending.key, undefined, pending.conversationId)
+    : api.createTask(pending.agentId, pending.userInput, pending.key)).then((task) => {
     if (version !== sessionRevision()) throw new ApiError('登录状态已改变', 0, 'SESSION_CHANGED')
     savePending(null)
     return task

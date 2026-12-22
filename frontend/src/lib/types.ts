@@ -5,9 +5,44 @@ export interface User { id: Decimal; username: string; displayName: string; role
 export interface LoginResponse { accessToken: string; tokenType: string; expiresIn: number; user: User }
 export interface Page<T> { items: T[]; page: number; pageSize: number; total: number | Decimal; hasNext: boolean }
 export interface Agent { id: Decimal; name: string; description: string | null; status: string; modelProvider: string; modelName: string }
+export interface TaskConversation {
+  conversationId: Decimal
+  turnIndex: number
+}
+export type ConversationStatus = 'ACTIVE' | 'ARCHIVED'
+export interface ConversationSummary {
+  conversationId: Decimal
+  agentId: Decimal
+  title: string
+  status: ConversationStatus
+  turnCount: number
+  lastTaskId?: Decimal | null
+  hasActiveTask: boolean
+  activeTaskId?: Decimal | null
+  createdAt: string
+  updatedAt: string
+}
+export interface ConversationTurn {
+  taskId: Decimal
+  turnIndex: number
+  status: TaskStatus
+  phase?: string | null
+  terminationReason?: string | null
+  userInput: string
+  finalAnswer?: string | null
+  citations: Json[]
+  errorCode?: string | null
+  errorMessage?: string | null
+  createdAt: string
+  completedAt?: string | null
+}
+export interface ConversationDetail extends ConversationSummary {
+  turns: ConversationTurn[]
+}
 export interface TaskSummary {
   taskId: Decimal; agentId: Decimal; status: TaskStatus; phase: string | null
   terminationReason: string | null; userInput: string; createdAt: string; updatedAt: string; completedAt: string | null
+  conversation?: TaskConversation | null
 }
 export type TaskRecoveryUsage = {
   inputTokens: number; outputTokens: number; totalTokens: number; tokenUsageQuality: string

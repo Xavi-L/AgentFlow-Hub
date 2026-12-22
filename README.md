@@ -215,6 +215,29 @@ python3 scripts/evaluation-with-ide-env.py --target v10c   # 真实模型 + Dash
 
 完整 7/7 门禁核对见 [V1.0 Release Gate](release-docs/V1.0_RELEASE_GATE.md) 与 [V1.0 发布说明](release-docs/V1.0_RELEASE_NOTES.md)。
 
+## V1.1 Native Tool Calling 与轻量多轮对话
+
+V1.1 在 V1.0 基线上补齐了两项核心 Agent 能力：
+
+1. **Native Tool Calling 决策适配（V1.1-A，`V25` 迁移）**：
+   - 在 `AgentEngine` 决策层新增 `NativeToolCallDecisionAdapter` 与 `LlmGateway.chatWithTools`，通过部署能力白名单 `AGENTFLOW_AGENT_NATIVE_TOOL_CALLING_MODELS` 按模型开放 `STRICT_JSON` / `NATIVE_TOOL_CALL` 双模式（默认继承 `STRICT_JSON`）。
+   - 始终强制禁用 Spring AI 自动工具执行（`internalToolExecutionEnabled(false)`）与单步并行工具调用（`parallel_tool_calls=false`，收到多调用直接判 `AGENT_INVALID_DECISION`），无工具文本结束仍走独立 `LLM_FINAL_GENERATION` 与引用校验。
+2. **轻量多轮 `conversation` 上下文（V1.1-B，`V26` 迁移）**：
+   - 新增 `agent_conversation` 与 `agent_task.conversation_id/turn_index`，通过局部唯一索引 `uk_agent_task_conversation_active` 保证同会话串行执行（并发提交返回 `409 CONVERSATION_TASK_IN_PROGRESS`），归档会话拒绝新提交（`409 CONVERSATION_ARCHIVED`）。
+   - 创建新轮任务时在事务内冻结确定性有界滑动窗口（`AGENTFLOW_TASK_MAX_CONVERSATION_HISTORY_TURNS` / `AGENTFLOW_TASK_MAX_CONVERSATION_HISTORY_TOKENS`），仅纳入 `COMPLETED` 历史轮次并自动脱敏，不引入 LLM 摘要或 Query Rewrite；前端 `/tasks` 与 `/agents/:agentId/run` 提供左侧会话栏、纵向多轮对话与刷新恢复，Trace Overview 展示决策协议与冻结会话上下文摘要。
+
+V1.1 独立验收入口：
+
+```bash
+bash scripts/v11a-native-tool-calling-acceptance.sh      # V1.1-A：PG18 + 回环 HTTP/MCP 双模式验收
+python3 scripts/evaluation-with-ide-env.py --target v11a # V1.1-A：真实模型 NATIVE_TOOL_CALL 混合编排 E2E
+python3 scripts/evaluation-with-ide-env.py --target v11a-eval-ab # V1.1-A：V0.3 Evaluation CLI 12 例 A/B 对比
+bash scripts/v11b-conversation-acceptance.sh             # V1.1-B：PG18 串行并发/窗口裁剪/隔离/两轮追问验收
+bash scripts/v11b-browser-acceptance.sh                  # V1.1-B：受控浏览器两轮澄清追问/刷新恢复/Trace/归档 E2E
+```
+
+完整 4/4 门禁核对见 [V1.1 Release Gate](release-docs/V1.1_RELEASE_GATE.md) 与 [V1.1 发布说明](release-docs/V1.1_RELEASE_NOTES.md)。
+
 ## 仓库与交付
 
 `backend/` 为服务端，`frontend/` 为页面，`scripts/` 为独立验收入口，`V0.1-slice-docs/` 保存

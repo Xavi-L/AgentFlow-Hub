@@ -360,6 +360,47 @@ class PublicTaskTraceProjectorTest {
                 .isEqualTo("NATIVE_TOOL_CALL");
         assertThat(snapshot.path("executionSettings").path("sources").path("decisionProtocolMode").asText())
                 .isEqualTo("AGENT_OVERRIDE");
+        assertThat(snapshot.has("conversationContext")).isFalse();
+    }
+
+    @Test
+    void shouldProjectAllowlistedConversationContextWithoutLeakingUnknownFields() {
+        JsonNode snapshot = traces.executionSnapshot("""
+                {
+                  "snapshotVersion":"agent-task-snapshot-v2",
+                  "agent":{"agentId":"1","systemPrompt":"p","status":"ACTIVE","maxDecisionTurns":6,"maxToolCalls":4,"maxTotalTokens":8000,"timeoutSeconds":120},
+                  "runtime":{"decisionProtocolVersion":"agent-decision-json-v1","promptRulesVersion":"agent-runtime-rules-v2","applicationRevision":"rev"},
+                  "chatModel":{"profileCode":"openai-compatible-default","provider":"openai-compatible","model":"glm-5.2","temperature":0.2,"topP":0.8,"contextWindow":32768,"supportsUsage":true},
+                  "retrieval":{"topK":5,"similarityThreshold":0.2,"useRerank":false,"knowledgeBases":[]},
+                  "tools":[],
+                  "conversationContext":{
+                    "conversationId":9007199254740993,
+                    "turnIndex":2,
+                    "windowPolicyVersion":"conversation-window-v1",
+                    "maxHistoryTurns":6,
+                    "maxHistoryTokens":1500,
+                    "omittedTurnCount":1,
+                    "internalSecret":"private-leak",
+                    "historyTurns":[{
+                      "taskId":9007199254740994,
+                      "turnIndex":1,
+                      "userInput":"帮我分析支付失败原因",
+                      "finalAnswer":"请提供订单号",
+                      "rawObservation":"private-obs"
+                    }]
+                  }
+                }
+                """);
+        JsonNode conversation = snapshot.path("conversationContext");
+        assertThat(conversation.path("conversationId").textValue()).isEqualTo("9007199254740993");
+        assertThat(conversation.path("turnIndex").intValue()).isEqualTo(2);
+        assertThat(conversation.path("windowPolicyVersion").textValue()).isEqualTo("conversation-window-v1");
+        assertThat(conversation.path("omittedTurnCount").intValue()).isEqualTo(1);
+        assertThat(conversation.has("internalSecret")).isFalse();
+        assertThat(conversation.path("historyTurns")).hasSize(1);
+        assertThat(conversation.path("historyTurns").get(0).path("taskId").textValue()).isEqualTo("9007199254740994");
+        assertThat(conversation.path("historyTurns").get(0).has("rawObservation")).isFalse();
+        assertThat(snapshot.toString()).doesNotContain("private-leak", "private-obs");
     }
 
     private TaskTraceView.ToolCall toolCall(long id, long toolId, String toolCode) {

@@ -9,6 +9,8 @@ public class AgentTask {
     private Long id;
     private Long userId;
     private Long agentId;
+    private Long conversationId;
+    private Integer turnIndex;
     private Long configVersionId;
     private String configHash;
     private String effectiveConfigHash;
@@ -77,6 +79,22 @@ public class AgentTask {
 
     public void setAgentId(Long agentId) {
         this.agentId = agentId;
+    }
+
+    public Long getConversationId() {
+        return conversationId;
+    }
+
+    public void setConversationId(Long conversationId) {
+        this.conversationId = conversationId;
+    }
+
+    public Integer getTurnIndex() {
+        return turnIndex;
+    }
+
+    public void setTurnIndex(Integer turnIndex) {
+        this.turnIndex = turnIndex;
     }
 
     public String getClientRequestId() {

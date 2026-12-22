@@ -602,6 +602,7 @@ def _comparable_projection(E, report):
         if not configuration.get("effectiveConfigHash"):
             missing.append("EFFECTIVE_CONFIG_HASH_MISSING")
         effective = copy.deepcopy(snapshot)
+        effective.pop("conversationContext", None)
         effective["agent"].pop("agentId", None)
         effective["agent"].pop("status", None)
         effective["executionSettings"].pop("sources", None)

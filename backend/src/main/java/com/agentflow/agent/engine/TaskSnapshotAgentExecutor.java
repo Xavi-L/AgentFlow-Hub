@@ -667,6 +667,18 @@ public final class TaskSnapshotAgentExecutor {
                 throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen execution settings are unsupported");
             }
         }
+        var conversation = snapshot.conversationContext();
+        if (conversation != null) {
+            if (!"conversation-window-v1".equals(conversation.windowPolicyVersion())
+                    || conversation.turnIndex() < 1
+                    || conversation.maxHistoryTurns() < 1
+                    || conversation.maxHistoryTokens() < 1
+                    || conversation.omittedTurnCount() < 0
+                    || conversation.historyTurns().stream().anyMatch(turn ->
+                            turn.turnIndex() < 1 || turn.turnIndex() >= conversation.turnIndex())) {
+                throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen conversation context is unsupported");
+            }
+        }
         var retrieval = snapshot.retrieval();
         if (retrieval.topK() < 1 || retrieval.topK() > 100 || retrieval.similarityThreshold() == null
                 || retrieval.similarityThreshold().compareTo(java.math.BigDecimal.ONE.negate()) < 0

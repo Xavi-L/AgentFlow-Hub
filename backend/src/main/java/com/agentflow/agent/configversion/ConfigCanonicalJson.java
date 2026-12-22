@@ -49,6 +49,7 @@ public final class ConfigCanonicalJson {
                 if (tool instanceof ObjectNode object) object.remove("inputSchemaHash");
             }
         }
+        effective.remove("conversationContext");
         // inputSchemaHash is a redundant legacy fingerprint. Its original bytes remain in the
         // snapshot for ToolRuntime hard validation; canonicalize the full schema here instead.
         // Tool names and descriptions enter the actual model prompt; they are execution values.

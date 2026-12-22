@@ -14,7 +14,8 @@ public record AgentTaskResponse(
         OffsetDateTime cancelRequestedAt, OffsetDateTime startedAt, OffsetDateTime completedAt,
         long lastEventSequence, OffsetDateTime createdAt, OffsetDateTime updatedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) JsonNode recovery,
-        @JsonInclude(JsonInclude.Include.NON_NULL) TaskConfigurationResponse configuration
+        @JsonInclude(JsonInclude.Include.NON_NULL) TaskConfigurationResponse configuration,
+        @JsonInclude(JsonInclude.Include.NON_NULL) TaskConversationResponse conversation
 ) {
     public AgentTaskResponse(String taskId, String agentId, String status, String phase, String terminationReason,
             String userInput, int maxDecisionTurns, int maxToolCalls, int maxTotalTokens,
@@ -26,7 +27,21 @@ public record AgentTaskResponse(
         this(taskId, agentId, status, phase, terminationReason, userInput, maxDecisionTurns, maxToolCalls,
                 maxTotalTokens, reservedFinalTokens, decisionTurnsUsed, toolCallsUsed, inputTokens, outputTokens,
                 totalTokens, tokenUsageQuality, finalAnswer, citations, errorCode, errorMessage, cancelRequestedAt,
-                startedAt, completedAt, lastEventSequence, createdAt, updatedAt, recovery, null);
+                startedAt, completedAt, lastEventSequence, createdAt, updatedAt, recovery, null, null);
+    }
+
+    public AgentTaskResponse(String taskId, String agentId, String status, String phase, String terminationReason,
+            String userInput, int maxDecisionTurns, int maxToolCalls, int maxTotalTokens,
+            int reservedFinalTokens, int decisionTurnsUsed, int toolCallsUsed,
+            int inputTokens, int outputTokens, int totalTokens, String tokenUsageQuality,
+            String finalAnswer, JsonNode citations, String errorCode, String errorMessage,
+            OffsetDateTime cancelRequestedAt, OffsetDateTime startedAt, OffsetDateTime completedAt,
+            long lastEventSequence, OffsetDateTime createdAt, OffsetDateTime updatedAt, JsonNode recovery,
+            TaskConfigurationResponse configuration) {
+        this(taskId, agentId, status, phase, terminationReason, userInput, maxDecisionTurns, maxToolCalls,
+                maxTotalTokens, reservedFinalTokens, decisionTurnsUsed, toolCallsUsed, inputTokens, outputTokens,
+                totalTokens, tokenUsageQuality, finalAnswer, citations, errorCode, errorMessage, cancelRequestedAt,
+                startedAt, completedAt, lastEventSequence, createdAt, updatedAt, recovery, configuration, null);
     }
     public AgentTaskResponse {
         citations = citations.deepCopy();

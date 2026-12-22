@@ -7,7 +7,14 @@ import jakarta.validation.constraints.NotBlank;
 @JsonDeserialize(using = CreateAgentTaskRequestDeserializer.class)
 public record CreateAgentTaskRequest(
         @NotBlank(message = "userInput must not be blank") String userInput,
-        Long configVersionId
+        Long configVersionId,
+        Long conversationId
 ) {
-    public CreateAgentTaskRequest(String userInput) { this(userInput, null); }
+    public CreateAgentTaskRequest(String userInput) {
+        this(userInput, null, null);
+    }
+
+    public CreateAgentTaskRequest(String userInput, Long configVersionId) {
+        this(userInput, configVersionId, null);
+    }
 }

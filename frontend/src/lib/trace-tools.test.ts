@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Json } from './types'
 import {
   decisionProtocolLabel,
+  extractConversationContext,
   extractDecisionProtocolMode,
   extractSnapshotTools,
   resolveToolSource,
@@ -201,5 +202,31 @@ describe('extractDecisionProtocolMode', () => {
     expect(extractDecisionProtocolMode({ executionSettings: { decisionProtocolMode: 'NATIVE_TOOL_CALL' } })).toBe('NATIVE_TOOL_CALL')
     expect(decisionProtocolLabel('NATIVE_TOOL_CALL')).toContain('NATIVE_TOOL_CALL')
     expect(decisionProtocolLabel('STRICT_JSON')).toContain('STRICT_JSON')
+  })
+})
+
+describe('extractConversationContext', () => {
+  it('returns null when conversationContext is absent and parses valid frozen context', () => {
+    expect(extractConversationContext(null)).toBeNull()
+    expect(extractConversationContext({})).toBeNull()
+    expect(extractConversationContext({
+      conversationContext: {
+        conversationId: '9007199254740993',
+        turnIndex: 2,
+        windowPolicyVersion: 'conversation-window-v1',
+        maxHistoryTurns: 6,
+        maxHistoryTokens: 1500,
+        omittedTurnCount: 1,
+        historyTurns: [{ taskId: '9007199254740994', turnIndex: 1, userInput: 'q', finalAnswer: 'a' }],
+      },
+    })).toEqual({
+      conversationId: '9007199254740993',
+      turnIndex: 2,
+      windowPolicyVersion: 'conversation-window-v1',
+      maxHistoryTurns: 6,
+      maxHistoryTokens: 1500,
+      omittedTurnCount: 1,
+      historyTurnCount: 1,
+    })
   })
 })

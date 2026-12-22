@@ -6,9 +6,20 @@ public record CreateAgentTaskCommand(
         long agentId,
         String clientRequestId,
         String userInput,
-        Long configVersionId
+        Long configVersionId,
+        Long conversationId
 ) {
     public CreateAgentTaskCommand(long userId, long agentId, String clientRequestId, String userInput) {
-        this(userId, agentId, clientRequestId, userInput, null);
+        this(userId, agentId, clientRequestId, userInput, null, null);
+    }
+
+    public CreateAgentTaskCommand(
+            long userId,
+            long agentId,
+            String clientRequestId,
+            String userInput,
+            Long configVersionId
+    ) {
+        this(userId, agentId, clientRequestId, userInput, configVersionId, null);
     }
 }

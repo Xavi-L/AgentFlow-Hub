@@ -45,7 +45,12 @@ public class AgentTaskApplicationService {
     public CreateAgentTaskResult createTaskWithResult(CreateAgentTaskCommand command) {
         admission.requireReady();
         validate(command);
-        String fingerprint = fingerprintFactory.calculate(command.agentId(), command.userInput(), command.configVersionId()).sha256();
+        String fingerprint = fingerprintFactory.calculate(
+                command.agentId(),
+                command.userInput(),
+                command.configVersionId(),
+                command.conversationId()
+        ).sha256();
 
         AgentTask existing = queryService.findByUserAndClientRequestId(
                 command.userId(),
@@ -61,6 +66,12 @@ public class AgentTaskApplicationService {
           } catch (CannotSerializeTransactionException ex) {
             AgentTask winner = queryService.findByUserAndClientRequestId(command.userId(), command.clientRequestId());
             if (winner != null) return new CreateAgentTaskResult(sameRequestOrConflict(winner, fingerprint), false);
+            if (command.conversationId() != null && queryService.hasActiveTaskInConversation(command.conversationId())) {
+                throw new BusinessException(
+                        ErrorCode.CONVERSATION_TASK_IN_PROGRESS,
+                        "Conversation already has an active task in progress"
+                );
+            }
             if (attempt >= 2) throw ex;
           } catch (DataIntegrityViolationException ex) {
             // The failed PostgreSQL transaction has already unwound through its proxy here.
@@ -69,12 +80,32 @@ public class AgentTaskApplicationService {
                     command.userId(),
                     command.clientRequestId()
             );
-            if (concurrentWinner == null) {
-                throw ex;
+            if (concurrentWinner != null) {
+                return new CreateAgentTaskResult(sameRequestOrConflict(concurrentWinner, fingerprint), false);
             }
-            return new CreateAgentTaskResult(sameRequestOrConflict(concurrentWinner, fingerprint), false);
+            if (command.conversationId() != null
+                    && (isConversationActiveConstraintViolation(ex)
+                    || queryService.hasActiveTaskInConversation(command.conversationId()))) {
+                throw new BusinessException(
+                        ErrorCode.CONVERSATION_TASK_IN_PROGRESS,
+                        "Conversation already has an active task in progress"
+                );
+            }
+            throw ex;
           }
         }
+    }
+
+    private static boolean isConversationActiveConstraintViolation(Throwable throwable) {
+        Throwable cursor = throwable;
+        while (cursor != null) {
+            String message = cursor.getMessage();
+            if (message != null && message.contains("uk_agent_task_conversation_active")) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
     }
 
     private static AgentTask sameRequestOrConflict(AgentTask existing, String fingerprint) {
@@ -99,6 +130,9 @@ public class AgentTaskApplicationService {
         }
         if (command.configVersionId() != null && command.configVersionId() <= 0) {
             throw invalid("configVersionId must be positive");
+        }
+        if (command.conversationId() != null && command.conversationId() <= 0) {
+            throw invalid("conversationId must be positive");
         }
         if (command.clientRequestId() == null
                 || command.clientRequestId().isBlank()

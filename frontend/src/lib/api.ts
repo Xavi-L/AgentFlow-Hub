@@ -12,7 +12,7 @@ export const http = axios.create({ baseURL: API_BASE, timeout: 20000, responseTy
 const activeRequests = new Set<AbortController>()
 onSessionClear(() => { activeRequests.forEach((controller) => controller.abort()); activeRequests.clear() })
 
-export async function request<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, body?: unknown, options: { signal?: AbortSignal; key?: string; public?: boolean } = {}): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, body?: unknown, options: { signal?: AbortSignal; key?: string; public?: boolean } = {}): Promise<T> {
   const write = method !== 'GET'
   const version = sessionRevision()
   if (!options.public && !hasSession()) throw new ApiError('请先登录', 401, 'AUTH_UNAUTHENTICATED')
@@ -61,6 +61,12 @@ function normalizeTask(task: Task): Task {
       throw new ApiError('任务配置关联格式错误', 0, 'INVALID_RESPONSE')
     }
   }
+  if (task.conversation != null) {
+    resourceId(task.conversation.conversationId)
+    if (!Number.isInteger(task.conversation.turnIndex) || task.conversation.turnIndex < 1) {
+      throw new ApiError('任务会话关联格式错误', 0, 'INVALID_RESPONSE')
+    }
+  }
   return task
 }
 
@@ -84,8 +90,9 @@ export const api = {
   async cancelTask(id: string, signal?: AbortSignal): Promise<Task> {
     return normalizeTask(await request<Task>('POST', `/tasks/${resourceId(id)}/cancel`, undefined, { signal }))
   },
-  async createTask(agentId: string, userInput: string, key: string, signal?: AbortSignal): Promise<Task> {
-    const task = await request<Task>('POST', `/agents/${resourceId(agentId)}/tasks`, { userInput }, { signal, key })
+  async createTask(agentId: string, userInput: string, key: string, signal?: AbortSignal, conversationId?: string): Promise<Task> {
+    const body = conversationId ? { userInput, conversationId: resourceId(conversationId) } : { userInput }
+    const task = await request<Task>('POST', `/agents/${resourceId(agentId)}/tasks`, body, { signal, key })
     try { return normalizeTask(task) } catch { throw new ApiError('创建响应无法确认，请使用原请求重试', 0, 'INVALID_RESPONSE', true) }
   },
 }

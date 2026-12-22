@@ -23,7 +23,7 @@ public class AgentTaskResponseMapper {
                 payloads.projectErrorMessage(task.getErrorMessage()), task.getCancelRequestedAt(),
                 task.getStartedAt(), task.getCompletedAt(), task.getLastEventSequence(),
                 task.getCreatedAt(), task.getUpdatedAt(), payloads.projectRecovery(task.getRecoveryMetadata()),
-                TaskConfigurationResponse.from(task)
+                TaskConfigurationResponse.from(task), TaskConversationResponse.from(task)
         );
     }
 }

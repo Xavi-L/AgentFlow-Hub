@@ -41,4 +41,19 @@ describe('task creation idempotency', () => {
     await expect(submitTask('7', 'input')).rejects.toThrow('conflict')
     expect(submission.pending).toBeNull()
   })
+
+  it('preserves conversationId across idempotent retries and rejects switching conversations while pending', async () => {
+    login()
+    const create = vi.spyOn(api, 'createTask')
+      .mockRejectedValueOnce(new ApiError('network', 0, 'NETWORK_ERROR', true))
+      .mockResolvedValueOnce({ taskId: '10', conversation: { conversationId: '9001', turnIndex: 2 } } as Task)
+    await expect(submitTask('7', 'order_1024', '9001')).rejects.toThrow('network')
+    const pending = { ...submission.pending! }
+    expect(pending.conversationId).toBe('9001')
+    await expect(submitTask('7', 'order_1024', '9002')).rejects.toThrow(/上一请求/)
+    await expect(submitTask('7', 'order_1024')).rejects.toThrow(/上一请求/)
+    await retrySubmission()
+    expect(create).toHaveBeenNthCalledWith(2, '7', 'order_1024', pending.key, undefined, '9001')
+    expect(submission.pending).toBeNull()
+  })
 })

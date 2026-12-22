@@ -15,7 +15,7 @@ import org.apache.ibatis.annotations.Update;
 public interface AgentTaskMapper {
 
     @Select("""
-            SELECT id, agent_id, status, phase, termination_reason, user_input,
+            SELECT id, agent_id, conversation_id, turn_index, status, phase, termination_reason, user_input,
                    created_at, updated_at, completed_at
             FROM agent_task
             WHERE user_id = #{userId}
@@ -31,9 +31,62 @@ public interface AgentTaskMapper {
     @Select("SELECT COUNT(*) FROM agent_task WHERE user_id = #{userId}")
     long countOwned(@Param("userId") long userId);
 
+    @Select("""
+            SELECT COUNT(*)
+            FROM agent_task
+            WHERE conversation_id = #{conversationId}
+              AND status IN ('QUEUED', 'RUNNING')
+            """)
+    long countActiveByConversationId(@Param("conversationId") long conversationId);
+
+    @Select("""
+            SELECT id
+            FROM agent_task
+            WHERE conversation_id = #{conversationId}
+              AND status IN ('QUEUED', 'RUNNING')
+            LIMIT 1
+            """)
+    Long selectActiveTaskIdByConversationId(@Param("conversationId") long conversationId);
+
+    @Select("""
+            SELECT COUNT(*)
+            FROM agent_task
+            WHERE conversation_id = #{conversationId}
+              AND status = 'COMPLETED'
+            """)
+    long countCompletedByConversationId(@Param("conversationId") long conversationId);
+
+    @Select("""
+            SELECT id, conversation_id, turn_index, status, user_input, final_answer, completed_at
+            FROM agent_task
+            WHERE conversation_id = #{conversationId}
+              AND status = 'COMPLETED'
+            ORDER BY turn_index DESC
+            LIMIT #{limit}
+            """)
+    List<AgentTask> selectRecentCompletedByConversationId(
+            @Param("conversationId") long conversationId,
+            @Param("limit") int limit
+    );
+
+    @Select("""
+            SELECT id, agent_id, conversation_id, turn_index, status, phase, termination_reason,
+                   user_input, final_answer, citations, error_code, error_message,
+                   created_at, updated_at, completed_at
+            FROM agent_task
+            WHERE conversation_id = #{conversationId}
+              AND user_id = #{userId}
+            ORDER BY turn_index ASC
+            """)
+    List<AgentTask> selectConversationTurns(
+            @Param("conversationId") long conversationId,
+            @Param("userId") long userId
+    );
+
     @Insert("""
             INSERT INTO agent_task (
-                id, user_id, agent_id, config_version_id, config_hash, effective_config_hash, hash_algorithm_version,
+                id, user_id, agent_id, conversation_id, turn_index,
+                config_version_id, config_hash, effective_config_hash, hash_algorithm_version,
                 client_request_id, request_fingerprint,
                 status, phase, termination_reason, user_input, execution_snapshot,
                 max_decision_turns, max_tool_calls, max_total_tokens, reserved_final_tokens,
@@ -42,7 +95,8 @@ public interface AgentTaskMapper {
                 cancel_requested_at, started_at, completed_at, last_event_sequence,
                 created_at, updated_at, version
             ) VALUES (
-                #{task.id}, #{task.userId}, #{task.agentId}, #{task.configVersionId}, #{task.configHash},
+                #{task.id}, #{task.userId}, #{task.agentId}, #{task.conversationId}, #{task.turnIndex},
+                #{task.configVersionId}, #{task.configHash},
                 #{task.effectiveConfigHash}, #{task.hashAlgorithmVersion}, #{task.clientRequestId},
                 #{task.requestFingerprint}, #{task.status}, #{task.phase},
                 #{task.terminationReason}, #{task.userInput},
