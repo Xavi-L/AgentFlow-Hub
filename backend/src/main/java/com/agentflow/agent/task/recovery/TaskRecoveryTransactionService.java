@@ -45,7 +45,8 @@ public class TaskRecoveryTransactionService {
         if (task == null || TaskStatus.valueOf(task.getStatus()).isTerminal()) return false;
 
         boolean queued = "QUEUED".equals(task.getStatus());
-        if (queued && (recoveryMapper.hasExecutionEvidence(taskId)
+        boolean neverStartedQueued = queued && task.getStartedAt() == null;
+        if (neverStartedQueued && (recoveryMapper.hasExecutionEvidence(taskId)
                 || task.getDecisionTurnsUsed() != 0 || task.getToolCallsUsed() != 0
                 || task.getInputTokens() != 0 || task.getOutputTokens() != 0 || task.getTotalTokens() != 0)) {
             throw invariant(taskId, "QUEUED_HAS_EXECUTION_EVIDENCE");
@@ -64,11 +65,11 @@ public class TaskRecoveryTransactionService {
         }
 
         OffsetDateTime recoveredAt = OffsetDateTime.now(clock);
-        String reasonCode = queued ? "TASK_RESTART_DISPATCH_LOST" : "TASK_RESTART_INTERRUPTED";
+        String reasonCode = neverStartedQueued ? "TASK_RESTART_DISPATCH_LOST" : "TASK_RESTART_INTERRUPTED";
         boolean cancelled = task.getCancelRequestedAt() != null;
         String status = cancelled ? "CANCELLED" : "FAILED";
         String terminationReason = cancelled ? "USER_CANCELLED" : "SYSTEM_ERROR";
-        String completeness = queued ? "COMPLETE" : "UNCONFIRMED";
+        String completeness = neverStartedQueued ? "COMPLETE" : "UNCONFIRMED";
         ObjectNode metadata = json.createObjectNode()
                 .put("schemaVersion", "task-recovery-v1")
                 .put("mode", "CONTROLLED_SINGLE_HOST")
@@ -76,7 +77,7 @@ public class TaskRecoveryTransactionService {
                 .put("recoveredAt", recoveredAt.toString())
                 .put("previousStatus", task.getStatus())
                 .put("reasonCode", reasonCode)
-                .put("executionOutcome", queued ? "NOT_STARTED" : "UNKNOWN")
+                .put("executionOutcome", neverStartedQueued ? "NOT_STARTED" : "UNKNOWN")
                 .put("recordCompleteness", completeness)
                 .put("counterCompleteness", completeness)
                 .put("recordedLlmCalls", usage.recordCount())
@@ -84,7 +85,7 @@ public class TaskRecoveryTransactionService {
         metadata.set("recordedUsage", usageNode(usage.inputTokens(), usage.outputTokens(), usage.quality()));
         metadata.set("previousTaskUsage", usageNode(task.getInputTokens(), task.getOutputTokens(),
                 task.getTokenUsageQuality()));
-        if (queued && cancelled) metadata.put("queuedCancellationAnomaly", true);
+        if (neverStartedQueued && cancelled) metadata.put("queuedCancellationAnomaly", true);
 
         // These mapper calls and the original event appender share this one physical transaction.
         // An invariant violation, zero-row conditional update or event failure rolls all of them back.
@@ -93,7 +94,7 @@ public class TaskRecoveryTransactionService {
         if (recoveryMapper.settleTask(taskId, task.getStatus(), task.getVersion(), task.getCancelRequestedAt(),
                 status, terminationReason, usage.inputTokens(), usage.outputTokens(), usage.totalTokens(),
                 cancelled ? null : reasonCode,
-                cancelled ? null : queued ? "Queued dispatch was lost when the local process exited"
+                cancelled ? null : neverStartedQueued ? "Queued dispatch was lost when the local process exited"
                         : "Local execution process interrupted; final outcome unconfirmed",
                 recoveredAt, metadata.toString()) != 1) {
             throw invariant(taskId, "CONDITIONAL_SETTLEMENT_DID_NOT_UPDATE_ONE_TASK");

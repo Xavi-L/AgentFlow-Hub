@@ -82,6 +82,13 @@ public class SafeTaskEventProjector {
             case DECISION_FINISHED -> List.of("stepId", "totalTokens", "usageQuality", "decisionType");
             case TOOL_STARTED -> List.of("stepId", "toolCode", "reused");
             case TOOL_FINISHED -> List.of("stepId", "toolCode", "reused", "status", "errorCode");
+            case APPROVAL_REQUIRED -> List.of(
+                    "status", "approvalId", "stepId", "toolCode", "toolName",
+                    "sideEffectClass", "argumentsSummary", "expiresAt"
+            );
+            case APPROVAL_RESOLVED -> List.of(
+                    "approvalId", "stepId", "toolCode", "decision", "status", "comment"
+            );
             case FINAL_GENERATION_STARTED -> List.of("maxOutputTokens");
             case ANSWER_CHUNK -> List.of("chunkIndex", "text");
             case TASK_COMPLETED, TASK_TIMED_OUT -> List.of("status", "terminationReason");
@@ -95,8 +102,8 @@ public class SafeTaskEventProjector {
             case "validHitCount", "candidateCount", "staleHitCount", "totalTokens",
                     "maxOutputTokens", "chunkIndex" -> value.isIntegralNumber();
             case "reused" -> value.isBoolean();
-            case "recovery" -> value.isObject();
-            case "errorCode" -> value.isNull() || value.isTextual();
+            case "recovery", "argumentsSummary" -> value.isObject();
+            case "errorCode", "comment" -> value.isNull() || value.isTextual();
             default -> value.isTextual();
         };
     }

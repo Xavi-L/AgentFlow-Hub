@@ -6,6 +6,7 @@ public enum TaskTerminationReason {
     MAX_TOOL_CALLS,
     TOKEN_BUDGET_EXHAUSTED,
     DEADLINE_EXCEEDED,
+    APPROVAL_EXPIRED,
     USER_CANCELLED,
     SYSTEM_ERROR
 }

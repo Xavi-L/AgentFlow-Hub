@@ -22,6 +22,7 @@ public interface EpisodeInventoryMapper {
                 WHERE r.task_id=#{taskId}) AS "ragHits",
               (SELECT count(*) FROM tool_call_log WHERE task_id=#{taskId}) AS "toolCalls",
               (SELECT count(*) FROM policy_check_log WHERE task_id=#{taskId}) AS "policyChecks",
+              (SELECT count(*) FROM approval_request WHERE task_id=#{taskId}) AS approvals,
               (SELECT count(*) FROM agent_task_event WHERE task_id=#{taskId}) AS events
             """)
     @Options(useCache = false)
@@ -38,6 +39,7 @@ public interface EpisodeInventoryMapper {
                 JOIN rag_retrieval_log r ON r.id=t.retrieval_id WHERE r.task_id=#{taskId}
               UNION ALL SELECT octet_length(row_to_json(t)::text) FROM tool_call_log t WHERE task_id=#{taskId}
               UNION ALL SELECT octet_length(row_to_json(t)::text) FROM policy_check_log t WHERE task_id=#{taskId}
+              UNION ALL SELECT octet_length(row_to_json(t)::text) FROM approval_request t WHERE task_id=#{taskId}
               UNION ALL SELECT octet_length(row_to_json(t)::text) FROM agent_task_event t WHERE task_id=#{taskId}
             ) source_size
             """)

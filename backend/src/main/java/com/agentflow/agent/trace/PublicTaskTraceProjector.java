@@ -99,6 +99,32 @@ public class PublicTaskTraceProjector {
                 .toList();
     }
 
+    public List<PublicTaskTraceResponse.Approval> approvals(TaskTraceView trace) {
+        if (trace.approvals().isEmpty()) {
+            return List.of();
+        }
+        return trace.approvals().stream()
+                .map(approval -> new PublicTaskTraceResponse.Approval(
+                        Long.toString(approval.id()),
+                        Long.toString(approval.stepId()),
+                        Long.toString(approval.toolId()),
+                        approval.toolCode(),
+                        approval.toolName(),
+                        approval.sideEffectClass(),
+                        payloadProjector.project(approval.argumentsSnapshot()),
+                        approval.argumentsHash(),
+                        Long.toString(approval.policyCheckLogId()),
+                        approval.status(),
+                        approval.decisionBy() == null ? null : Long.toString(approval.decisionBy()),
+                        payloadProjector.projectText(approval.decisionComment()),
+                        approval.decidedAt(),
+                        approval.expiresAt(),
+                        approval.createdAt(),
+                        approval.updatedAt()
+                ))
+                .toList();
+    }
+
     public JsonNode executionSnapshot(String serialized) {
         JsonNode snapshot = payloadProjector.parse(serialized);
         ObjectNode result = pick(snapshot, "snapshotVersion");

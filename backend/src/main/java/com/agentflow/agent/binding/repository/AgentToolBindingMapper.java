@@ -57,7 +57,7 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
               AND td.status = 'ACTIVE'
               AND td.deleted_at IS NULL
               AND (
-                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query'))
+                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query', 'payment_issue_ticket_create'))
                 OR (
                   td.type = 'MCP'
                   AND td.retry_count = 0
@@ -100,7 +100,7 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
               AND td.status = 'ACTIVE'
               AND td.deleted_at IS NULL
               AND (
-                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query'))
+                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query', 'payment_issue_ticket_create'))
                 OR (
                   td.type = 'MCP'
                   AND td.retry_count = 0
@@ -169,7 +169,7 @@ public interface AgentToolBindingMapper extends BaseMapper<AgentToolBinding> {
               AND atb.user_id = #{userId}
               AND atb.enabled = TRUE
               AND (
-                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query'))
+                (td.type = 'BUILTIN' AND td.tool_code IN ('order_query', 'payment_log_query', 'payment_issue_ticket_create'))
                 OR (
                   td.type = 'MCP'
                   AND td.retry_count = 0

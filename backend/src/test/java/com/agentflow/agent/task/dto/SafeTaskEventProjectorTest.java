@@ -76,6 +76,12 @@ class SafeTaskEventProjectorTest {
                 Arguments.of("TOOL_FINISHED", """
                         {"stepId":"9007199254740993","toolCode":"query_order","reused":false,"status":"FAILED","errorCode":"AGENT_TOOL_FAILED"}
                         """),
+                Arguments.of("APPROVAL_REQUIRED", """
+                        {"status":"WAITING_APPROVAL","approvalId":"88001","stepId":"9007199254740993","toolCode":"payment_issue_ticket_create","toolName":"Payment Issue Ticket Create","sideEffectClass":"IDEMPOTENT_WRITE","argumentsSummary":{"orderNo":"order_1024"},"expiresAt":"2026-12-22T12:00:00Z"}
+                        """),
+                Arguments.of("APPROVAL_RESOLVED", """
+                        {"approvalId":"88001","stepId":"9007199254740993","toolCode":"payment_issue_ticket_create","decision":"APPROVED","status":"QUEUED","comment":"verified"}
+                        """),
                 Arguments.of("FINAL_GENERATION_STARTED", "{\"maxOutputTokens\":2048}"),
                 Arguments.of("ANSWER_CHUNK", "{\"chunkIndex\":0,\"text\":\"answer [S1].\"}"),
                 Arguments.of("TASK_COMPLETED", "{\"status\":\"COMPLETED\",\"terminationReason\":\"ANSWERED\"}"),

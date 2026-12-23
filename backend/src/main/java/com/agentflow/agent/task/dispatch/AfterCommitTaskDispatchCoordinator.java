@@ -35,13 +35,18 @@ public class AfterCommitTaskDispatchCoordinator {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                try {
-                    taskDispatcher.dispatch(taskId);
-                } catch (RuntimeException dispatchFailure) {
-                    compensateRejectedDispatch(taskId, dispatchFailure);
-                }
+                dispatchCommitted(taskId);
             }
         });
+    }
+
+    /** Dispatches a task whose QUEUED transition has already durably committed. */
+    public void dispatchCommitted(long taskId) {
+        try {
+            taskDispatcher.dispatch(taskId);
+        } catch (RuntimeException dispatchFailure) {
+            compensateRejectedDispatch(taskId, dispatchFailure);
+        }
     }
 
     private void compensateRejectedDispatch(long taskId, RuntimeException dispatchFailure) {

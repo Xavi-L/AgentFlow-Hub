@@ -60,7 +60,8 @@ public class AgentTaskSnapshotResolver {
     private static final String IMPLEMENTATION_VERSION = "builtin-v1";
     private static final Map<String, String> ALLOWED_TOOL_HANDLERS = Map.of(
             "order_query", "orderQueryTool",
-            "payment_log_query", "paymentLogQueryTool"
+            "payment_log_query", "paymentLogQueryTool",
+            "payment_issue_ticket_create", "paymentIssueTicketCreateTool"
     );
 
     private final AgentAppMapper agentAppMapper;
@@ -302,10 +303,19 @@ public class AgentTaskSnapshotResolver {
                     : row.getType();
             if ("BUILTIN".equals(type)) {
                 String expectedHandler = ALLOWED_TOOL_HANDLERS.get(row.getToolCode());
+                String sideEffectClass = row.getSideEffectClass() == null || row.getSideEffectClass().isBlank()
+                        ? ToolSideEffectClass.READ_ONLY.name()
+                        : row.getSideEffectClass();
+                boolean readonlyFlag = config != null && config.isObject() && config.path("readonly").asBoolean(false);
+                boolean sideEffectConsistent = ToolSideEffectClass.READ_ONLY.name().equals(sideEffectClass)
+                        ? readonlyFlag
+                        : ToolSideEffectClass.IDEMPOTENT_WRITE.name().equals(sideEffectClass)
+                        && !readonlyFlag
+                        && Boolean.TRUE.equals(row.getRequiresConfirmation());
                 if (expectedHandler == null
                         || config == null || !config.isObject()
                         || !expectedHandler.equals(config.path("handler").asText())
-                        || !config.path("readonly").asBoolean(false)
+                        || !sideEffectConsistent
                         || inputSchema == null || !inputSchema.isObject()
                         || row.getTimeoutMs() == null || row.getTimeoutMs() <= 0) {
                     throw invalidBinding("Tool definition is invalid");
@@ -316,9 +326,6 @@ public class AgentTaskSnapshotResolver {
                         || !IMPLEMENTATION_VERSION.equals(configuredVersion.textValue()))) {
                     throw invalidBinding("Tool implementation version is unsupported");
                 }
-                String sideEffectClass = row.getSideEffectClass() == null || row.getSideEffectClass().isBlank()
-                        ? ToolSideEffectClass.READ_ONLY.name()
-                        : row.getSideEffectClass();
                 String permissionLevel = row.getPermissionLevel() == null || row.getPermissionLevel().isBlank()
                         ? "MEDIUM"
                         : row.getPermissionLevel();

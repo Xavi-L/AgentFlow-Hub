@@ -1,5 +1,6 @@
 package com.agentflow.agent.task.execution;
 
+import com.agentflow.agent.approval.model.ApprovalSuspension;
 import com.agentflow.agent.task.model.TaskTerminationReason;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -15,11 +16,29 @@ public record TaskExecutionOutcome(
         TaskTokenUsage tokenUsage,
         JsonNode citations,
         String errorCode,
-        String errorMessage
+        String errorMessage,
+        ApprovalSuspension approvalSuspension
 ) {
+    public TaskExecutionOutcome(
+            TaskExecutionResultType resultType,
+            TaskTerminationReason terminationReason,
+            String finalAnswer,
+            int decisionTurnsUsed,
+            int toolCallsUsed,
+            TaskTokenUsage tokenUsage,
+            JsonNode citations,
+            String errorCode,
+            String errorMessage
+    ) {
+        this(resultType, terminationReason, finalAnswer, decisionTurnsUsed, toolCallsUsed,
+                tokenUsage, citations, errorCode, errorMessage, null);
+    }
+
     public TaskExecutionOutcome {
         Objects.requireNonNull(resultType, "resultType must not be null");
-        Objects.requireNonNull(terminationReason, "terminationReason must not be null");
+        if (resultType != TaskExecutionResultType.WAITING_APPROVAL) {
+            Objects.requireNonNull(terminationReason, "terminationReason must not be null");
+        }
         Objects.requireNonNull(tokenUsage, "tokenUsage must not be null");
         if (decisionTurnsUsed < 0 || toolCallsUsed < 0) {
             throw new IllegalArgumentException("used counters must not be negative");
@@ -34,7 +53,8 @@ public record TaskExecutionOutcome(
                 finalAnswer,
                 citations,
                 errorCode,
-                errorMessage
+                errorMessage,
+                approvalSuspension
         );
     }
 
@@ -146,6 +166,26 @@ public record TaskExecutionOutcome(
         );
     }
 
+    public static TaskExecutionOutcome waitingApproval(
+            ApprovalSuspension suspension,
+            int decisionTurnsUsed,
+            int toolCallsUsed,
+            TaskTokenUsage tokenUsage
+    ) {
+        return new TaskExecutionOutcome(
+                TaskExecutionResultType.WAITING_APPROVAL,
+                null,
+                null,
+                decisionTurnsUsed,
+                toolCallsUsed,
+                tokenUsage,
+                JsonNodeFactory.instance.arrayNode(),
+                null,
+                null,
+                Objects.requireNonNull(suspension, "suspension must not be null")
+        );
+    }
+
     @Override
     public JsonNode citations() {
         return citations.deepCopy();
@@ -157,8 +197,12 @@ public record TaskExecutionOutcome(
             String finalAnswer,
             JsonNode citations,
             String errorCode,
-            String errorMessage
+            String errorMessage,
+            ApprovalSuspension approvalSuspension
     ) {
+        if (resultType != TaskExecutionResultType.WAITING_APPROVAL && approvalSuspension != null) {
+            throw new IllegalArgumentException("non-suspended outcome must not contain approvalSuspension");
+        }
         switch (resultType) {
             case COMPLETED -> {
                 if (terminationReason != TaskTerminationReason.ANSWERED
@@ -198,6 +242,12 @@ public record TaskExecutionOutcome(
                     errorCode,
                     errorMessage
             );
+            case WAITING_APPROVAL -> {
+                if (terminationReason != null || finalAnswer != null || !citations.isEmpty()
+                        || errorCode != null || errorMessage != null || approvalSuspension == null) {
+                    throw new IllegalArgumentException("waitingApproval outcome shape is invalid");
+                }
+            }
         }
     }
 

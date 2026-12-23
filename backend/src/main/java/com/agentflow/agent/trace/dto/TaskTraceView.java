@@ -11,10 +11,15 @@ public record TaskTraceView(
         long taskId,
         String taskStatus,
         List<Step> steps,
-        List<PolicyCheck> policyChecks
+        List<PolicyCheck> policyChecks,
+        List<Approval> approvals
 ) {
     public TaskTraceView(long taskId, String taskStatus, List<Step> steps) {
-        this(taskId, taskStatus, steps, List.of());
+        this(taskId, taskStatus, steps, List.of(), List.of());
+    }
+
+    public TaskTraceView(long taskId, String taskStatus, List<Step> steps, List<PolicyCheck> policyChecks) {
+        this(taskId, taskStatus, steps, policyChecks, List.of());
     }
 
     public TaskTraceView {
@@ -24,6 +29,7 @@ public record TaskTraceView(
         Objects.requireNonNull(taskStatus, "taskStatus must not be null");
         steps = copy(steps, "steps");
         policyChecks = copy(policyChecks, "policyChecks");
+        approvals = copy(approvals, "approvals");
     }
 
     public record Step(
@@ -183,6 +189,34 @@ public record TaskTraceView(
     ) {
         public PolicyCheck {
             policyCodes = copy(policyCodes, "policyCodes");
+        }
+    }
+
+    public record Approval(
+            long id,
+            long stepId,
+            long toolId,
+            String toolCode,
+            String toolName,
+            String sideEffectClass,
+            JsonNode argumentsSnapshot,
+            String argumentsHash,
+            long policyCheckLogId,
+            String status,
+            Long decisionBy,
+            String decisionComment,
+            OffsetDateTime decidedAt,
+            OffsetDateTime expiresAt,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt
+    ) {
+        public Approval {
+            argumentsSnapshot = copyJson(argumentsSnapshot, "argumentsSnapshot");
+        }
+
+        @Override
+        public JsonNode argumentsSnapshot() {
+            return argumentsSnapshot.deepCopy();
         }
     }
 

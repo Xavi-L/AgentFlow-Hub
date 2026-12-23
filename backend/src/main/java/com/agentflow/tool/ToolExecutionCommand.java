@@ -59,7 +59,48 @@ public record ToolExecutionCommand(
             Instant deadlineAt, Runnable checkBoundary
     ) {
         return new ToolExecutionCommand(toolId, taskId, stepId, arguments,
-                new TaskScope(userId, agentId, snapshot, deadlineAt, checkBoundary));
+                new TaskScope(userId, agentId, snapshot, deadlineAt, checkBoundary, false, null));
+    }
+
+    public static ToolExecutionCommand taskScopedSuspendable(
+            Long toolId, Long taskId, Long stepId, Long userId, Long agentId,
+            AgentTaskExecutionSnapshot snapshot, JsonNode arguments,
+            Instant deadlineAt, Runnable checkBoundary
+    ) {
+        return new ToolExecutionCommand(toolId, taskId, stepId, arguments,
+                new TaskScope(userId, agentId, snapshot, deadlineAt, checkBoundary, true, null));
+    }
+
+    public static ToolExecutionCommand taskScopedApproved(
+            Long toolId, Long taskId, Long stepId, Long userId, Long agentId,
+            AgentTaskExecutionSnapshot snapshot, JsonNode arguments,
+            Instant deadlineAt, Runnable checkBoundary, ApprovalExecutionGrant approvalGrant
+    ) {
+        Objects.requireNonNull(approvalGrant, "approvalGrant must not be null");
+        return new ToolExecutionCommand(toolId, taskId, stepId, arguments,
+                new TaskScope(userId, agentId, snapshot, deadlineAt, checkBoundary, true, approvalGrant));
+    }
+
+    public record ApprovalExecutionGrant(
+            long approvalId,
+            String inputSchemaHash,
+            String argumentsHash,
+            String idempotencyKey
+    ) {
+        public ApprovalExecutionGrant {
+            if (approvalId <= 0) {
+                throw new IllegalArgumentException("approvalId must be positive");
+            }
+            if (inputSchemaHash == null || !inputSchemaHash.matches("^[0-9a-f]{64}$")) {
+                throw new IllegalArgumentException("inputSchemaHash must be a valid SHA-256 hex digest");
+            }
+            if (argumentsHash == null || !argumentsHash.matches("^[0-9a-f]{64}$")) {
+                throw new IllegalArgumentException("argumentsHash must be a valid SHA-256 hex digest");
+            }
+            if (idempotencyKey == null || idempotencyKey.isBlank()) {
+                throw new IllegalArgumentException("idempotencyKey must not be blank");
+            }
+        }
     }
 
     public record TaskScope(
@@ -67,8 +108,20 @@ public record ToolExecutionCommand(
             Long agentId,
             AgentTaskExecutionSnapshot snapshot,
             Instant deadlineAt,
-            Runnable checkBoundary
+            Runnable checkBoundary,
+            boolean approvalSuspensionSupported,
+            ApprovalExecutionGrant approvalGrant
     ) {
+        public TaskScope(
+                Long userId,
+                Long agentId,
+                AgentTaskExecutionSnapshot snapshot,
+                Instant deadlineAt,
+                Runnable checkBoundary
+        ) {
+            this(userId, agentId, snapshot, deadlineAt, checkBoundary, false, null);
+        }
+
         public TaskScope {
             if (userId == null || userId <= 0 || agentId == null || agentId <= 0) {
                 throw new IllegalArgumentException("Task owner and agent must be positive");

@@ -1,5 +1,6 @@
 package com.agentflow.agent.task.service;
 
+import com.agentflow.agent.approval.service.ApprovalTransactionService;
 import com.agentflow.agent.task.recovery.TaskExecutionAdmission;
 import com.agentflow.agent.task.execution.TaskExecutionOutcome;
 import com.agentflow.agent.task.execution.TaskExecutionResultType;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.OffsetDateTime;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,7 @@ public class AgentTaskLifecycleTransactionService {
     private final TaskEventAppender eventAppender;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final ApprovalTransactionService approvalTransactions;
 
     public AgentTaskLifecycleTransactionService(
             AgentTaskMapper taskMapper,
@@ -40,11 +43,24 @@ public class AgentTaskLifecycleTransactionService {
             Clock clock,
             TaskExecutionAdmission admission
     ) {
+        this(taskMapper, eventAppender, objectMapper, clock, admission, null);
+    }
+
+    @Autowired
+    public AgentTaskLifecycleTransactionService(
+            AgentTaskMapper taskMapper,
+            TaskEventAppender eventAppender,
+            ObjectMapper objectMapper,
+            Clock clock,
+            TaskExecutionAdmission admission,
+            ApprovalTransactionService approvalTransactions
+    ) {
         this.admission = Objects.requireNonNull(admission, "admission must not be null");
         this.taskMapper = Objects.requireNonNull(taskMapper, "taskMapper must not be null");
         this.eventAppender = Objects.requireNonNull(eventAppender, "eventAppender must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.approvalTransactions = approvalTransactions;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -76,8 +92,13 @@ public class AgentTaskLifecycleTransactionService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 5)
     public boolean markDispatchRejected(long taskId) {
-        if (taskMapper.failQueuedDispatch(taskId, now()) != 1) {
+        OffsetDateTime rejectedAt = now();
+        if (taskMapper.failQueuedDispatch(taskId, rejectedAt) != 1) {
             return false;
+        }
+        if (approvalTransactions != null) {
+            approvalTransactions.closeSuspendedStepsOnQueuedTermination(
+                    taskId, "TASK_DISPATCH_REJECTED", "Resumed task dispatch was rejected", rejectedAt);
         }
         ObjectNode payload = terminalPayload(TaskStatus.FAILED, "SYSTEM_ERROR");
         payload.put("errorCode", "TASK_DISPATCH_REJECTED");
@@ -94,6 +115,10 @@ public class AgentTaskLifecycleTransactionService {
         OffsetDateTime requestedAt = now();
         AgentTask cancelled = taskMapper.cancelQueuedOwned(taskId, userId, requestedAt);
         if (cancelled != null) {
+            if (approvalTransactions != null && cancelled.getStartedAt() != null) {
+                approvalTransactions.closeSuspendedStepsOnQueuedTermination(
+                        taskId, "USER_CANCELLED", "Task cancelled before resumed execution started", requestedAt);
+            }
             ObjectNode payload = terminalPayload(TaskStatus.CANCELLED, "USER_CANCELLED");
             cancelled.setLastEventSequence(
                     eventAppender.append(taskId, TaskEventType.TASK_CANCELLED, payload)
@@ -104,6 +129,20 @@ public class AgentTaskLifecycleTransactionService {
         AgentTask running = taskMapper.requestRunningCancellationOwned(taskId, userId, requestedAt);
         if (running != null) {
             return running;
+        }
+
+        if (approvalTransactions != null) {
+            AgentTask locked = taskMapper.selectByIdForUpdate(taskId);
+            if (locked == null || !Objects.equals(locked.getUserId(), userId)) {
+                throw new BusinessException(ErrorCode.COMMON_NOT_FOUND, "Agent task not found");
+            }
+            if (TaskStatus.WAITING_APPROVAL.name().equals(locked.getStatus())) {
+                AgentTask cancelledWaiting = approvalTransactions.cancelWaitingApprovalLocked(locked, userId, requestedAt);
+                if (cancelledWaiting != null) {
+                    return cancelledWaiting;
+                }
+            }
+            return locked;
         }
 
         AgentTask current = taskMapper.selectOwnedById(taskId, userId);
@@ -147,6 +186,13 @@ public class AgentTaskLifecycleTransactionService {
         return true;
     }
 
+    public boolean suspendForApproval(long taskId, TaskExecutionOutcome observed, Instant observedAt) {
+        if (approvalTransactions == null) {
+            throw new IllegalStateException("ApprovalTransactionService is not configured");
+        }
+        return approvalTransactions.suspendForApproval(taskId, observed, observedAt);
+    }
+
     /** One physical transaction arbitrates against durable cancellation and preserves observation time. */
     @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 5)
     public boolean settleObserved(long taskId, TaskExecutionOutcome observed, Instant observedAt) {
@@ -166,6 +212,7 @@ public class AgentTaskLifecycleTransactionService {
             case FAILED -> failAt(taskId, outcome, completedAt);
             case TIMED_OUT -> timeOutAt(taskId, outcome, completedAt);
             case CANCELLED -> finishCancellationAt(taskId, outcome, completedAt);
+            case WAITING_APPROVAL -> throw new IllegalStateException("WAITING_APPROVAL must use suspendForApproval");
         };
         if (!changed) throw new IllegalStateException("Locked settlement transition was rejected");
         return true;

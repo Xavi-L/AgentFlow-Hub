@@ -2,6 +2,7 @@ package com.agentflow.tool;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,15 +17,28 @@ public class BuiltinToolExecutor {
     static final String PAYMENT_LOG_QUERY_HANDLER = "paymentLogQueryTool";
     static final String REPORT_GENERATE_CODE = "report_generate";
     static final String REPORT_GENERATE_HANDLER = "reportGenerateTool";
+    static final String PAYMENT_ISSUE_TICKET_CREATE_CODE = "payment_issue_ticket_create";
+    static final String PAYMENT_ISSUE_TICKET_CREATE_HANDLER = "paymentIssueTicketCreateTool";
 
     private final OrderQueryToolHandler orderQueryToolHandler;
     private final PaymentLogQueryToolHandler paymentLogQueryToolHandler;
     private final ReportGenerateToolHandler reportGenerateToolHandler;
+    private final PaymentIssueTicketCreateToolHandler paymentIssueTicketCreateToolHandler;
 
     public BuiltinToolExecutor(
             OrderQueryToolHandler orderQueryToolHandler,
             PaymentLogQueryToolHandler paymentLogQueryToolHandler,
             ReportGenerateToolHandler reportGenerateToolHandler
+    ) {
+        this(orderQueryToolHandler, paymentLogQueryToolHandler, reportGenerateToolHandler, null);
+    }
+
+    @Autowired
+    public BuiltinToolExecutor(
+            OrderQueryToolHandler orderQueryToolHandler,
+            PaymentLogQueryToolHandler paymentLogQueryToolHandler,
+            ReportGenerateToolHandler reportGenerateToolHandler,
+            PaymentIssueTicketCreateToolHandler paymentIssueTicketCreateToolHandler
     ) {
         this.orderQueryToolHandler = Objects.requireNonNull(
                 orderQueryToolHandler,
@@ -38,9 +52,18 @@ public class BuiltinToolExecutor {
                 reportGenerateToolHandler,
                 "reportGenerateToolHandler must not be null"
         );
+        this.paymentIssueTicketCreateToolHandler = paymentIssueTicketCreateToolHandler;
     }
 
     public BuiltinToolHandler.HandlerResult execute(ToolDefinition tool, JsonNode arguments) {
+        return execute(tool, arguments, null);
+    }
+
+    public BuiltinToolHandler.HandlerResult execute(
+            ToolDefinition tool,
+            JsonNode arguments,
+            BuiltinToolExecutionContext context
+    ) {
         if (!"BUILTIN".equals(tool.type())) {
             throw new IllegalStateException("The built-in executor supports only BUILTIN definitions");
         }
@@ -58,6 +81,13 @@ public class BuiltinToolExecutor {
         if (REPORT_GENERATE_CODE.equals(tool.toolCode())
                 && REPORT_GENERATE_HANDLER.equals(handler)) {
             return reportGenerateToolHandler.execute(arguments);
+        }
+        if (PAYMENT_ISSUE_TICKET_CREATE_CODE.equals(tool.toolCode())
+                && PAYMENT_ISSUE_TICKET_CREATE_HANDLER.equals(handler)) {
+            if (paymentIssueTicketCreateToolHandler == null || context == null) {
+                throw new IllegalStateException("Controlled write tool requires an approved task context");
+            }
+            return paymentIssueTicketCreateToolHandler.execute(arguments, context);
         }
         throw new IllegalStateException("Tool definition is not on the built-in allowlist");
     }

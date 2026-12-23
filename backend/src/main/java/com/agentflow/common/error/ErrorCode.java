@@ -159,6 +159,15 @@ public enum ErrorCode {
     ),
     TOOL_ARGUMENT_INVALID("TOOL_ARGUMENT_INVALID", "Tool arguments are invalid", 400),
     TOOL_POLICY_BLOCKED("TOOL_POLICY_BLOCKED", "Tool invocation was blocked by policy", 403),
+    TOOL_APPROVAL_REJECTED("TOOL_APPROVAL_REJECTED", "Tool invocation was rejected by human reviewer", 409),
+    APPROVAL_NOT_FOUND("APPROVAL_NOT_FOUND", "Approval request not found", 404),
+    APPROVAL_ALREADY_DECIDED("APPROVAL_ALREADY_DECIDED", "Approval request has already been decided", 409),
+    APPROVAL_EXPIRED("APPROVAL_EXPIRED", "Approval request has expired", 409),
+    TOOL_OUTCOME_UNKNOWN(
+            "TOOL_OUTCOME_UNKNOWN",
+            "Write tool execution outcome is unknown and cannot be automatically retried",
+            502
+    ),
     TOOL_NOT_FOUND("TOOL_NOT_FOUND", "Tool is not found", 404),
     TOOL_EXECUTION_FAILED("TOOL_EXECUTION_FAILED", "Tool execution failed", 500),
     KNOWLEDGE_DOCUMENT_FILE_REQUIRED("KNOWLEDGE_DOCUMENT_FILE_REQUIRED", "A document file is required", 400),

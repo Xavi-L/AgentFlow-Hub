@@ -1,5 +1,7 @@
 package com.agentflow.agent.task.execution;
 
+import com.agentflow.agent.approval.model.TaskResumeContext;
+import com.agentflow.agent.approval.service.ApprovalTransactionService;
 import com.agentflow.agent.task.recovery.TaskExecutionAdmission;
 import com.agentflow.agent.snapshot.AgentTaskExecutionSnapshot;
 import com.agentflow.agent.task.model.AgentTask;
@@ -13,6 +15,7 @@ import java.time.Instant;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -31,6 +34,7 @@ public class TaskRunner {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final TaskSettlementService settlement;
+    private final ApprovalTransactionService approvalTransactions;
 
     public TaskRunner(
             AgentTaskLifecycleTransactionService lifecycleTransactions,
@@ -40,6 +44,21 @@ public class TaskRunner {
             Clock clock,
             TaskExecutionAdmission admission,
             TaskSettlementService settlement
+    ) {
+        this(lifecycleTransactions, queryService, executionDelegate, objectMapper, clock,
+                admission, settlement, null);
+    }
+
+    @Autowired
+    public TaskRunner(
+            AgentTaskLifecycleTransactionService lifecycleTransactions,
+            AgentTaskQueryService queryService,
+            TaskExecutionDelegate executionDelegate,
+            ObjectMapper objectMapper,
+            Clock clock,
+            TaskExecutionAdmission admission,
+            TaskSettlementService settlement,
+            ApprovalTransactionService approvalTransactions
     ) {
         this.settlement = Objects.requireNonNull(settlement, "settlement must not be null");
         this.admission = Objects.requireNonNull(admission, "admission must not be null");
@@ -54,6 +73,7 @@ public class TaskRunner {
         );
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.approvalTransactions = approvalTransactions;
     }
 
     public void run(long taskId) {
@@ -67,18 +87,37 @@ public class TaskRunner {
         TaskExecutionOutcome outcome;
         try {
             AgentTaskExecutionSnapshot snapshot = parseAndValidateSnapshot(task);
-            deadlineAt = task.getStartedAt().toInstant().plusSeconds(snapshot.agent().timeoutSeconds());
+            TaskResumeContext resumeContext = approvalTransactions == null
+                    ? null
+                    : approvalTransactions.claimResumeContext(taskId);
+            if (resumeContext != null) {
+                // Separate approval wait time from execution deadline: resume with remaining execution budget.
+                deadlineAt = clock.instant().plusMillis(resumeContext.checkpoint().remainingExecutionMs());
+            } else {
+                deadlineAt = task.getStartedAt().toInstant().plusSeconds(snapshot.agent().timeoutSeconds());
+            }
             if (queryService.hasCancellationRequest(taskId)) {
-                outcome = TaskExecutionOutcome.cancelled();
+                outcome = resumeContext == null
+                        ? TaskExecutionOutcome.cancelled()
+                        : TaskExecutionOutcome.cancelled(
+                                resumeContext.checkpoint().decisionTurnsUsed(),
+                                resumeContext.checkpoint().toolCallsUsed(),
+                                restoredUsage(resumeContext));
             } else if (deadlineReached(deadlineAt)) {
-                outcome = TaskExecutionOutcome.timedOut();
+                outcome = resumeContext == null
+                        ? TaskExecutionOutcome.timedOut()
+                        : TaskExecutionOutcome.timedOut(
+                                resumeContext.checkpoint().decisionTurnsUsed(),
+                                resumeContext.checkpoint().toolCallsUsed(),
+                                restoredUsage(resumeContext));
             } else {
                 if (TransactionSynchronizationManager.isActualTransactionActive()) {
                     throw new IllegalStateException("TaskExecutionDelegate must run outside a database transaction");
                 }
                 TaskExecutionRequest request = new TaskExecutionRequest(
                         task.getId(), task.getUserId(), task.getAgentId(), task.getUserInput(), snapshot,
-                        task.getReservedFinalTokens(), deadlineAt, () -> queryService.hasCancellationRequest(taskId));
+                        task.getReservedFinalTokens(), deadlineAt, () -> queryService.hasCancellationRequest(taskId),
+                        resumeContext);
                 outcome = Objects.requireNonNull(executionDelegate.execute(request),
                         "TaskExecutionDelegate returned null");
             }
@@ -95,6 +134,16 @@ public class TaskRunner {
                     outcome.toolCallsUsed(), outcome.tokenUsage());
         }
         settlement.settle(taskId, outcome, observedAt);
+    }
+
+    private static TaskTokenUsage restoredUsage(TaskResumeContext resume) {
+        var cp = resume.checkpoint();
+        var quality = cp.exactUsage() && cp.estimatedUsage()
+                ? com.agentflow.agent.task.model.TokenUsageQuality.MIXED
+                : cp.exactUsage() ? com.agentflow.agent.task.model.TokenUsageQuality.EXACT
+                : cp.estimatedUsage() ? com.agentflow.agent.task.model.TokenUsageQuality.ESTIMATED
+                : com.agentflow.agent.task.model.TokenUsageQuality.UNKNOWN;
+        return new TaskTokenUsage(cp.inputTokens(), cp.outputTokens(), quality);
     }
 
     /** An accepted executor job still needs durable refusal if admission closes before its claim. */

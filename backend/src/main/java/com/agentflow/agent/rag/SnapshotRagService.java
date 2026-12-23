@@ -196,6 +196,22 @@ public class SnapshotRagService {
                 && Math.abs(hit.score()) <= 1.000001;
     }
 
+    public static String formatEvidence(List<RagRetrievalHitRecord> hits) {
+        if (hits == null || hits.isEmpty()) {
+            return "";
+        }
+        StringBuilder evidence = new StringBuilder(UNTRUSTED_HEADER);
+        for (RagRetrievalHitRecord hit : hits) {
+            ObjectNode item = hit.metadataSnapshot().isObject()
+                    ? (ObjectNode) hit.metadataSnapshot().deepCopy()
+                    : JsonNodeFactory.instance.objectNode();
+            item.put("citation", "[" + hit.citationId() + "]");
+            item.put("content", hit.contentSnapshot());
+            evidence.append(item).append('\n');
+        }
+        return evidence.toString();
+    }
+
     private static SnapshotRagResult boundedResult(List<VerifiedHit> candidates, int topK,
                                                   int candidateCount, int staleCount) {
         StringBuilder evidence = new StringBuilder(UNTRUSTED_HEADER);

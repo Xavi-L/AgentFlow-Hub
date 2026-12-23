@@ -97,6 +97,9 @@ public class TaskEpisodeQueryService {
         if (counts.containsKey("policyChecks")) {
             observed.put("policyChecks", (long) source.path("policyChecks").size());
         }
+        if (counts.containsKey("approvals")) {
+            observed.put("approvals", (long) source.path("approvals").size());
+        }
         for (String key : java.util.List.of("llmCalls", "ragRetrievals", "ragHits", "toolCalls")) observed.put(key, 0L);
         for (JsonNode step : source.path("steps")) {
             if (step.path("stepIndex").asInt() != expectedStep++) missing.add("STEP_SEQUENCE_GAP");

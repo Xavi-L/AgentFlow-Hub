@@ -35,7 +35,7 @@ public interface AgentTaskMapper {
             SELECT COUNT(*)
             FROM agent_task
             WHERE conversation_id = #{conversationId}
-              AND status IN ('QUEUED', 'RUNNING')
+              AND status IN ('QUEUED', 'RUNNING', 'WAITING_APPROVAL')
             """)
     long countActiveByConversationId(@Param("conversationId") long conversationId);
 
@@ -43,7 +43,7 @@ public interface AgentTaskMapper {
             SELECT id
             FROM agent_task
             WHERE conversation_id = #{conversationId}
-              AND status IN ('QUEUED', 'RUNNING')
+              AND status IN ('QUEUED', 'RUNNING', 'WAITING_APPROVAL')
             LIMIT 1
             """)
     Long selectActiveTaskIdByConversationId(@Param("conversationId") long conversationId);
@@ -139,8 +139,8 @@ public interface AgentTaskMapper {
             UPDATE agent_task
             SET status = 'RUNNING',
                 phase = 'PREPARING',
-                started_at = #{startedAt},
-                updated_at = #{startedAt},
+                started_at = COALESCE(started_at, #{startedAt}),
+                updated_at = GREATEST(updated_at, #{startedAt}),
                 version = version + 1
             WHERE id = #{taskId}
               AND status = 'QUEUED'
@@ -379,5 +379,82 @@ public interface AgentTaskMapper {
             @Param("tokenUsageQuality") String tokenUsageQuality,
             @Param("completedAt") OffsetDateTime completedAt,
             @Param("persistedAt") OffsetDateTime persistedAt
+    );
+
+    @Update("""
+            UPDATE agent_task
+            SET status = 'WAITING_APPROVAL',
+                phase = NULL,
+                decision_turns_used = #{decisionTurnsUsed},
+                tool_calls_used = #{toolCallsUsed},
+                input_tokens = #{inputTokens},
+                output_tokens = #{outputTokens},
+                total_tokens = #{totalTokens},
+                token_usage_quality = #{tokenUsageQuality},
+                updated_at = GREATEST(updated_at, #{suspendedAt}),
+                version = version + 1
+            WHERE id = #{taskId}
+              AND status = 'RUNNING'
+              AND cancel_requested_at IS NULL
+            """)
+    int suspendRunningForApproval(
+            @Param("taskId") long taskId,
+            @Param("decisionTurnsUsed") int decisionTurnsUsed,
+            @Param("toolCallsUsed") int toolCallsUsed,
+            @Param("inputTokens") int inputTokens,
+            @Param("outputTokens") int outputTokens,
+            @Param("totalTokens") int totalTokens,
+            @Param("tokenUsageQuality") String tokenUsageQuality,
+            @Param("suspendedAt") OffsetDateTime suspendedAt
+    );
+
+    @Update("""
+            UPDATE agent_task
+            SET status = 'QUEUED',
+                phase = NULL,
+                updated_at = GREATEST(updated_at, #{updatedAt}),
+                version = version + 1
+            WHERE id = #{taskId}
+              AND status = 'WAITING_APPROVAL'
+              AND cancel_requested_at IS NULL
+            """)
+    int resumeWaitingApprovalToQueued(
+            @Param("taskId") long taskId,
+            @Param("updatedAt") OffsetDateTime updatedAt
+    );
+
+    @Update("""
+            UPDATE agent_task
+            SET status = 'CANCELLED',
+                phase = NULL,
+                termination_reason = 'USER_CANCELLED',
+                cancel_requested_at = #{cancelledAt},
+                completed_at = #{cancelledAt},
+                updated_at = GREATEST(updated_at, #{cancelledAt}),
+                version = version + 1
+            WHERE id = #{taskId}
+              AND status = 'WAITING_APPROVAL'
+              AND cancel_requested_at IS NULL
+            """)
+    int cancelWaitingApproval(
+            @Param("taskId") long taskId,
+            @Param("cancelledAt") OffsetDateTime cancelledAt
+    );
+
+    @Update("""
+            UPDATE agent_task
+            SET status = 'TIMED_OUT',
+                phase = NULL,
+                termination_reason = 'APPROVAL_EXPIRED',
+                completed_at = #{expiredAt},
+                updated_at = GREATEST(updated_at, #{expiredAt}),
+                version = version + 1
+            WHERE id = #{taskId}
+              AND status = 'WAITING_APPROVAL'
+              AND cancel_requested_at IS NULL
+            """)
+    int expireWaitingApproval(
+            @Param("taskId") long taskId,
+            @Param("expiredAt") OffsetDateTime expiredAt
     );
 }

@@ -1,5 +1,7 @@
 package com.agentflow.agent.trace;
 
+import com.agentflow.agent.approval.model.ApprovalRequestRecord;
+import com.agentflow.agent.approval.repository.ApprovalRequestMapper;
 import com.agentflow.agent.task.model.AgentTask;
 import com.agentflow.agent.task.dto.AgentTaskResponseMapper;
 import com.agentflow.agent.task.dto.SafeTaskEventProjector;
@@ -51,6 +53,7 @@ public class TaskTraceQueryService {
     private final AgentTaskResponseMapper taskResponseMapper;
     private final PublicTaskTraceProjector publicProjector;
     private final PolicyCheckLogMapper policyCheckLogMapper;
+    private final ApprovalRequestMapper approvalRequestMapper;
 
     public TaskTraceQueryService(
             AgentTaskMapper taskMapper,
@@ -66,7 +69,7 @@ public class TaskTraceQueryService {
             PublicTaskTraceProjector publicProjector
     ) {
         this(taskMapper, stepMapper, llmCallMapper, ragRetrievalMapper, ragHitMapper, toolCallMapper,
-                objectMapper, eventMapper, eventProjector, taskResponseMapper, publicProjector, null);
+                objectMapper, eventMapper, eventProjector, taskResponseMapper, publicProjector, null, null);
     }
 
     @Autowired
@@ -82,7 +85,8 @@ public class TaskTraceQueryService {
             SafeTaskEventProjector eventProjector,
             AgentTaskResponseMapper taskResponseMapper,
             PublicTaskTraceProjector publicProjector,
-            PolicyCheckLogMapper policyCheckLogMapper
+            PolicyCheckLogMapper policyCheckLogMapper,
+            ApprovalRequestMapper approvalRequestMapper
     ) {
         this.taskMapper = Objects.requireNonNull(taskMapper, "taskMapper must not be null");
         this.stepMapper = Objects.requireNonNull(stepMapper, "stepMapper must not be null");
@@ -99,6 +103,7 @@ public class TaskTraceQueryService {
         this.taskResponseMapper = Objects.requireNonNull(taskResponseMapper, "taskResponseMapper must not be null");
         this.publicProjector = Objects.requireNonNull(publicProjector, "publicProjector must not be null");
         this.policyCheckLogMapper = policyCheckLogMapper;
+        this.approvalRequestMapper = approvalRequestMapper;
     }
 
     @Transactional(
@@ -130,7 +135,8 @@ public class TaskTraceQueryService {
                 projectedSnapshot,
                 publicProjector.steps(trace, projectedSnapshot),
                 eventMapper.selectByTaskIdAfterSequence(taskId, 0).stream().map(eventProjector::toResponse).toList(),
-                publicProjector.policyChecks(trace)
+                publicProjector.policyChecks(trace),
+                publicProjector.approvals(trace)
         );
     }
 
@@ -172,7 +178,42 @@ public class TaskTraceQueryService {
                     toolByStep.getOrDefault(step.getId(), List.of())
             ));
         }
-        return new TaskTraceView(taskId, task.getStatus(), resultSteps, loadPolicyChecks(taskId));
+        return new TaskTraceView(
+                taskId,
+                task.getStatus(),
+                resultSteps,
+                loadPolicyChecks(taskId),
+                loadApprovals(taskId)
+        );
+    }
+
+    private List<TaskTraceView.Approval> loadApprovals(long taskId) {
+        if (approvalRequestMapper == null) {
+            return List.of();
+        }
+        List<ApprovalRequestRecord> rows = approvalRequestMapper.selectByTaskIdOrdered(taskId);
+        List<TaskTraceView.Approval> approvals = new ArrayList<>(rows.size());
+        for (ApprovalRequestRecord row : rows) {
+            approvals.add(new TaskTraceView.Approval(
+                    row.getId(),
+                    row.getStepId(),
+                    row.getToolId(),
+                    row.getToolCode(),
+                    row.getToolName(),
+                    row.getSideEffectClass(),
+                    parseRequiredJson(row.getArgumentsSnapshotJson(), "approval_request.arguments_snapshot"),
+                    row.getArgumentsHash(),
+                    row.getPolicyCheckLogId(),
+                    row.getStatus(),
+                    row.getDecisionBy(),
+                    row.getDecisionComment(),
+                    row.getDecidedAt(),
+                    row.getExpiresAt(),
+                    row.getCreatedAt(),
+                    row.getUpdatedAt()
+            ));
+        }
+        return approvals;
     }
 
     private List<TaskTraceView.PolicyCheck> loadPolicyChecks(long taskId) {

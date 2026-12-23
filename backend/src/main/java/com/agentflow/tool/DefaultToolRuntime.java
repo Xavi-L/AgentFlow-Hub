@@ -1,5 +1,6 @@
 package com.agentflow.tool;
 
+import com.agentflow.agent.configversion.ConfigCanonicalJson;
 import com.agentflow.agent.snapshot.AgentTaskExecutionSnapshot.ToolSnapshot;
 import com.agentflow.agent.engine.TaskExecutionAbort;
 import com.agentflow.agent.engine.TaskExternalCallDeadline;
@@ -9,6 +10,7 @@ import com.agentflow.common.error.ErrorCode;
 import com.agentflow.tool.adapter.mcp.McpToolExecutor;
 import com.agentflow.tool.adapter.mcp.McpToolExecutor.McpExecutionTarget;
 import com.agentflow.tool.policy.PolicyCheckLogService;
+import com.agentflow.tool.policy.ToolApprovalRequiredException;
 import com.agentflow.tool.policy.ToolPolicyBlockedException;
 import com.agentflow.tool.policy.ToolPolicyDecision;
 import com.agentflow.tool.policy.ToolPolicyEvaluation;
@@ -158,17 +160,19 @@ public class DefaultToolRuntime implements ToolRuntime {
         ToolDefinition tool = toolDefinitionService.findActiveById(command.toolId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.TOOL_NOT_FOUND));
 
-        if (!"BUILTIN".equals(tool.type())) {
+        if (!"BUILTIN".equals(tool.type())
+                || ToolSideEffectClass.fromNullable(tool.effectiveSideEffectClass()).isWrite()
+                || tool.requiresConfirmation()) {
             ToolExecutionResult rejected = ToolExecutionResult.failure(
                     tool.toolCode(),
                     ErrorCode.COMMON_PARAM_INVALID.getCode(),
-                    "Standalone tool test only supports BUILTIN tools",
+                    "Standalone tool test only supports read-only BUILTIN tools",
                     elapsedMillis(startedNanos)
             );
             toolCallLogService.recordRejected(tool, command, rejected, startedAt);
             throw new BusinessException(
                     ErrorCode.COMMON_PARAM_INVALID,
-                    "Standalone tool test only supports BUILTIN tools"
+                    "Standalone tool test only supports read-only BUILTIN tools"
             );
         }
 
@@ -267,20 +271,53 @@ public class DefaultToolRuntime implements ToolRuntime {
 
         // Policy evaluation strictly follows hard validation and precedes executor invocation.
         ToolPolicyEvaluation evaluation = toolPolicyEvaluator.evaluate(current, frozen, command.arguments());
-        if (policyCheckLogService != null) {
-            policyCheckLogService.recordIndependent(
-                    command.taskId(),
-                    command.stepId(),
-                    executionTool.id(),
-                    executionTool.toolCode(),
-                    evaluation
+        ToolExecutionCommand.ApprovalExecutionGrant grant = command.taskScope().approvalGrant();
+        if (grant != null) {
+            // Verify approval grant matches the frozen schema & arguments and policy still permits execution.
+            String currentArgsHash = ConfigCanonicalJson.sha256(
+                    command.arguments() == null ? JsonNodeFactory.instance.objectNode() : command.arguments()
             );
-        }
-        if (evaluation.decision() == ToolPolicyDecision.BLOCK
-                || evaluation.decision() == ToolPolicyDecision.REQUIRE_APPROVAL) {
-            ToolPolicyBlockedException blocked = new ToolPolicyBlockedException(evaluation);
-            rejectTask(executionTool, command, blocked, startedAt, startedNanos);
-            throw blocked;
+            if (!grant.inputSchemaHash().equals(frozen.inputSchemaHash())
+                    || !grant.argumentsHash().equals(currentArgsHash)) {
+                BusinessException changed = new BusinessException(ErrorCode.TOOL_DEFINITION_CHANGED);
+                rejectTask(executionTool, command, changed, startedAt, startedNanos);
+                throw changed;
+            }
+            if (evaluation.decision() == ToolPolicyDecision.BLOCK) {
+                if (policyCheckLogService != null) {
+                    policyCheckLogService.recordIndependent(
+                            command.taskId(),
+                            command.stepId(),
+                            executionTool.id(),
+                            executionTool.toolCode(),
+                            evaluation
+                    );
+                }
+                ToolPolicyBlockedException blocked = new ToolPolicyBlockedException(evaluation);
+                rejectTask(executionTool, command, blocked, startedAt, startedNanos);
+                throw blocked;
+            }
+        } else {
+            if (evaluation.decision() == ToolPolicyDecision.REQUIRE_APPROVAL
+                    && command.taskScope().approvalSuspensionSupported()) {
+                // Caller commits policy_check_log, approval_request, WAITING_APPROVAL, and APPROVAL_REQUIRED atomically.
+                throw new ToolApprovalRequiredException(executionTool, frozen, evaluation, command.arguments());
+            }
+            if (policyCheckLogService != null) {
+                policyCheckLogService.recordIndependent(
+                        command.taskId(),
+                        command.stepId(),
+                        executionTool.id(),
+                        executionTool.toolCode(),
+                        evaluation
+                );
+            }
+            if (evaluation.decision() == ToolPolicyDecision.BLOCK
+                    || evaluation.decision() == ToolPolicyDecision.REQUIRE_APPROVAL) {
+                ToolPolicyBlockedException blocked = new ToolPolicyBlockedException(evaluation);
+                rejectTask(executionTool, command, blocked, startedAt, startedNanos);
+                throw blocked;
+            }
         }
 
         Long callId = toolCallLogService.recordRunning(executionTool, command, startedAt);
@@ -300,6 +337,31 @@ public class DefaultToolRuntime implements ToolRuntime {
         return success;
     }
 
+    @Override
+    public void recordApprovalRejected(ToolExecutionCommand command, String safeReason) {
+        Objects.requireNonNull(command, "command must not be null");
+        if (command.taskId() == null || command.taskScope() == null) {
+            throw new IllegalArgumentException("Approval rejection audit requires task scope");
+        }
+        ToolSnapshot frozen = command.taskScope().snapshot().tools().stream()
+                .filter(tool -> command.toolId().toString().equals(tool.toolId()))
+                .findFirst()
+                .orElseThrow(() -> taskFailure("TOOL_SNAPSHOT_MISMATCH",
+                        "Tool is not present in the execution snapshot"));
+        ToolDefinition current = toolDefinitionService.findActiveById(command.toolId()).orElse(null);
+        ToolDefinition executionTool = provisionalDefinition(command.toolId(), frozen, current);
+        String reason = safeReason == null || safeReason.isBlank()
+                ? ErrorCode.TOOL_APPROVAL_REJECTED.getMessage()
+                : safeReason;
+        ToolExecutionResult rejected = ToolExecutionResult.failure(
+                executionTool.toolCode(),
+                ErrorCode.TOOL_APPROVAL_REJECTED.getCode(),
+                reason,
+                0
+        );
+        toolCallLogService.recordRejected(executionTool, command, rejected, OffsetDateTime.now(clock));
+    }
+
     private BuiltinToolHandler.HandlerResult executeWithinTaskDeadline(
             ToolExecutionCommand command, ToolDefinition tool, McpExecutionTarget mcpTarget
     ) {
@@ -308,6 +370,17 @@ public class DefaultToolRuntime implements ToolRuntime {
                 ? toolDeadline : command.taskScope().deadlineAt();
         int remainingTimeoutMs = (int) Math.max(1L, Math.min(tool.timeoutMs(),
                 Duration.between(clock.instant(), deadline).toMillis()));
+        boolean isWriteTool = ToolSideEffectClass.fromNullable(tool.effectiveSideEffectClass()).isWrite();
+        BuiltinToolExecutionContext builtinContext = isWriteTool
+                ? new BuiltinToolExecutionContext(
+                        command.taskScope().userId(),
+                        command.taskId(),
+                        command.stepId(),
+                        command.taskScope().approvalGrant() != null
+                                ? command.taskScope().approvalGrant().idempotencyKey()
+                                : "task:" + command.taskId() + ":step:" + command.stepId()
+                )
+                : null;
         return externalCalls.call(() -> {
             Thread worker = Thread.currentThread();
             String previousName = worker.getName();
@@ -322,7 +395,9 @@ public class DefaultToolRuntime implements ToolRuntime {
                                     checkTaskBoundary(command);
                                 });
                     }
-                    return toolExecutorRouter.execute(tool, command.arguments());
+                    return builtinContext == null
+                            ? toolExecutorRouter.execute(tool, command.arguments())
+                            : toolExecutorRouter.execute(tool, command.arguments(), builtinContext);
                 } catch (BusinessException ex) {
                     throw ex;
                 } catch (ToolTaskExecutionException ex) {
@@ -339,8 +414,14 @@ public class DefaultToolRuntime implements ToolRuntime {
                 worker.setName(previousName);
             }
         }, deadline, clock, () -> checkTaskBoundary(command), ignored -> { },
-                () -> taskFailure("TOOL_TIMEOUT", "Tool deadline exceeded"),
-                () -> taskFailure("AGENT_EXECUTION_INTERRUPTED", "Task tool execution was interrupted"));
+                () -> isWriteTool
+                        ? taskFailure("OUTCOME_UNKNOWN",
+                                "Write tool timed out; remote outcome is unknown and automatic retry is disabled")
+                        : taskFailure("TOOL_TIMEOUT", "Tool deadline exceeded"),
+                () -> isWriteTool
+                        ? taskFailure("OUTCOME_UNKNOWN",
+                                "Write tool execution was interrupted; remote outcome is unknown and automatic retry is disabled")
+                        : taskFailure("AGENT_EXECUTION_INTERRUPTED", "Task tool execution was interrupted"));
     }
 
     private void checkTaskBoundary(ToolExecutionCommand command) {
@@ -400,7 +481,8 @@ public class DefaultToolRuntime implements ToolRuntime {
 
     private static final Map<String, String> TASK_HANDLERS = Map.of(
             "order_query", "orderQueryTool",
-            "payment_log_query", "paymentLogQueryTool"
+            "payment_log_query", "paymentLogQueryTool",
+            "payment_issue_ticket_create", "paymentIssueTicketCreateTool"
     );
 
     private static ToolDefinition provisionalDefinition(

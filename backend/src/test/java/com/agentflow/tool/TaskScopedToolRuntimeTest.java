@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.agentflow.agent.configversion.ConfigCanonicalJson;
 import com.agentflow.agent.engine.TaskExecutionProperties;
 import com.agentflow.agent.engine.TaskExternalCallDeadline;
 import com.agentflow.agent.snapshot.AgentTaskExecutionSnapshot;
@@ -23,6 +24,7 @@ import com.agentflow.common.error.ErrorCode;
 import com.agentflow.mcp.model.McpServer;
 import com.agentflow.tool.adapter.mcp.McpToolExecutor;
 import com.agentflow.tool.adapter.mcp.McpToolExecutor.McpExecutionTarget;
+import com.agentflow.tool.policy.ToolApprovalRequiredException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -494,6 +496,97 @@ class TaskScopedToolRuntimeTest {
         assertThat(workerExited.await(1, TimeUnit.SECONDS)).isTrue();
         awaitPermitsRestored();
         assertThat(externalCalls.availablePermits()).isEqualTo(externalCalls.capacity());
+    }
+
+    @Test
+    void shouldSuspendWriteToolForApprovalAndMapApprovedTimeoutToOutcomeUnknownWithoutAutoRetry() throws Exception {
+        JsonNode ticketSchema = mapper.readTree("""
+                {"type":"object","properties":{
+                  "orderNo":{"type":"string","minLength":1},
+                  "issueType":{"type":"string","minLength":1},
+                  "summary":{"type":"string","minLength":1}
+                },"required":["orderNo","issueType","summary"],"additionalProperties":false}
+                """);
+        ToolDefinition writeDef = new ToolDefinition(
+                300000000000000001L,
+                "payment_issue_ticket_create",
+                "Payment Issue Ticket Create",
+                "Create ticket",
+                "BUILTIN",
+                ticketSchema,
+                mapper.createObjectNode(),
+                mapper.createObjectNode().put("handler", "paymentIssueTicketCreateTool")
+                        .put("readonly", false)
+                        .put("implementationVersion", "builtin-v1"),
+                120,
+                0,
+                true,
+                "HIGH",
+                "ACTIVE",
+                null,
+                null,
+                null,
+                "IDEMPOTENT_WRITE"
+        );
+        ToolSnapshot writeFrozen = new ToolSnapshot(
+                Long.toString(writeDef.id()),
+                writeDef.toolCode(),
+                writeDef.name(),
+                writeDef.description(),
+                ticketSchema,
+                ToolSchemaFingerprint.sha256(ticketSchema),
+                "builtin-v1",
+                120,
+                "BUILTIN",
+                null,
+                null,
+                "IDEMPOTENT_WRITE",
+                true,
+                "HIGH"
+        );
+        JsonNode ticketArgs = mapper.readTree("""
+                {"orderNo":"order_1024","issueType":"PAYMENT_TIMEOUT","summary":"Gateway timeout"}
+                """);
+        when(definitions.findActiveById(writeDef.id())).thenReturn(Optional.of(writeDef));
+
+        // 1) Before approval, when approvalSuspensionSupported=true, runtime throws ToolApprovalRequiredException without running tool
+        ToolExecutionCommand suspendCommand = ToolExecutionCommand.taskScopedSuspendable(
+                writeDef.id(), 21L, 31L, 1L, 2L, snapshot(List.of(writeFrozen)),
+                ticketArgs, NOW.plusSeconds(10), () -> { });
+        assertThatThrownBy(() -> mcpRuntime.execute(suspendCommand))
+                .isInstanceOf(ToolApprovalRequiredException.class);
+        verify(logs, never()).recordRunning(any(), any(), any());
+        verifyNoInteractions(executor);
+
+        // 2) After approval, if write handler times out, runtime marks OUTCOME_UNKNOWN and does not retry
+        CountDownLatch interrupted = new CountDownLatch(1);
+        when(executor.execute(any(), any(), any())).thenAnswer(invocation -> {
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException ex) {
+                interrupted.countDown();
+                Thread.currentThread().interrupt();
+            }
+            return new BuiltinToolHandler.HandlerResult("late", mapper.createObjectNode());
+        });
+
+        ToolExecutionCommand.ApprovalExecutionGrant grant = new ToolExecutionCommand.ApprovalExecutionGrant(
+                9001L,
+                writeFrozen.inputSchemaHash(),
+                ConfigCanonicalJson.sha256(ticketArgs),
+                "task:21:step:31"
+        );
+        ToolExecutionCommand approvedCommand = ToolExecutionCommand.taskScopedApproved(
+                writeDef.id(), 21L, 31L, 1L, 2L, snapshot(List.of(writeFrozen)),
+                ticketArgs, NOW.plusSeconds(10), () -> { }, grant);
+        assertThatThrownBy(() -> mcpRuntime.execute(approvedCommand))
+                .isInstanceOfSatisfying(ToolTaskExecutionException.class,
+                        ex -> assertThat(ex.errorCode()).isEqualTo("OUTCOME_UNKNOWN"));
+        assertThat(interrupted.await(1, TimeUnit.SECONDS)).isTrue();
+        ArgumentCaptor<ToolExecutionResult> failed = ArgumentCaptor.forClass(ToolExecutionResult.class);
+        verify(logs).recordFailed(eq(100L), failed.capture());
+        assertThat(failed.getValue().errorCode()).isEqualTo("OUTCOME_UNKNOWN");
+        verify(executor, Mockito.times(1)).execute(any(), any(), any());
     }
 
     private void awaitPermitsRestored() throws InterruptedException {

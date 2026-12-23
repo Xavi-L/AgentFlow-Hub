@@ -112,6 +112,11 @@ agentflow:
       # V1.1-B deterministic sliding-window bounds for multi-turn conversation history.
       max-conversation-history-turns: ${AGENTFLOW_TASK_MAX_CONVERSATION_HISTORY_TURNS:6}
       max-conversation-history-tokens: ${AGENTFLOW_TASK_MAX_CONVERSATION_HISTORY_TOKENS:2048}
+    approval:
+      # V1.2-B durable human approval window (separate from task execution timeoutSeconds).
+      default-ttl-seconds: ${AGENTFLOW_TASK_APPROVAL_TTL_SECONDS:900}
+      expiration-sweep-interval-ms: ${AGENTFLOW_TASK_APPROVAL_SWEEP_INTERVAL_MS:5000}
+      expiration-sweep-batch-size: 50
   document:
     storage:
       # Keep runtime uploads outside this Git workspace. Override with

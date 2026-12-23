@@ -4,5 +4,6 @@ public enum TaskExecutionResultType {
     COMPLETED,
     FAILED,
     TIMED_OUT,
-    CANCELLED
+    CANCELLED,
+    WAITING_APPROVAL
 }

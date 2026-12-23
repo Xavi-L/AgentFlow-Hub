@@ -1,5 +1,10 @@
 package com.agentflow.agent.engine;
 
+import com.agentflow.agent.approval.model.ApprovalResumeCheckpoint;
+import com.agentflow.agent.approval.model.ApprovalStatus;
+import com.agentflow.agent.approval.model.ApprovalSuspension;
+import com.agentflow.agent.approval.model.TaskResumeContext;
+import com.agentflow.agent.configversion.ConfigCanonicalJson;
 import com.agentflow.agent.rag.SnapshotRagResult;
 import com.agentflow.agent.rag.SnapshotRagService;
 import com.agentflow.agent.settings.AgentExecutionSettingsPolicy;
@@ -14,10 +19,17 @@ import com.agentflow.agent.task.model.TaskTerminationReason;
 import com.agentflow.agent.task.model.TokenUsageQuality;
 import com.agentflow.agent.task.service.AgentTaskLifecycleTransactionService;
 import com.agentflow.agent.trace.*;
+import com.agentflow.agent.trace.model.RagRetrievalHitLogRecord;
+import com.agentflow.agent.trace.model.RagRetrievalLogRecord;
+import com.agentflow.agent.trace.repository.RagRetrievalHitLogMapper;
+import com.agentflow.agent.trace.repository.RagRetrievalLogMapper;
 import com.agentflow.infra.llm.*;
 import com.agentflow.tool.ToolExecutionCommand;
 import com.agentflow.tool.ToolExecutionResult;
 import com.agentflow.tool.ToolRuntime;
+import com.agentflow.tool.ToolSideEffectClass;
+import com.agentflow.tool.policy.ToolApprovalRequiredException;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -25,9 +37,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,6 +69,8 @@ public final class TaskSnapshotAgentExecutor {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final TaskExternalCallDeadline externalCalls;
+    private final RagRetrievalLogMapper ragRetrievalLogMapper;
+    private final RagRetrievalHitLogMapper ragRetrievalHitLogMapper;
     private final int decisionMaxOutputTokens;
     private final boolean decisionJsonSchemaEnabled;
     private final String decisionResponseFormat;
@@ -67,7 +83,7 @@ public final class TaskSnapshotAgentExecutor {
             TaskExecutionProperties executionProperties) {
         this(ragService, gateway, tools, recorderFactory, lifecycle, parser, prompts, mapper, clock,
                 executionProperties, new TaskExternalCallDeadline(executionProperties),
-                new NativeToolCallDecisionAdapter(mapper));
+                new NativeToolCallDecisionAdapter(mapper), null, null);
     }
 
     public TaskSnapshotAgentExecutor(SnapshotRagService ragService, LlmGateway gateway, ToolRuntime tools,
@@ -75,7 +91,16 @@ public final class TaskSnapshotAgentExecutor {
             AgentDecisionParser parser, TaskPromptBuilder prompts, ObjectMapper mapper, Clock clock,
             TaskExecutionProperties executionProperties, TaskExternalCallDeadline externalCalls) {
         this(ragService, gateway, tools, recorderFactory, lifecycle, parser, prompts, mapper, clock,
-                executionProperties, externalCalls, new NativeToolCallDecisionAdapter(mapper));
+                executionProperties, externalCalls, new NativeToolCallDecisionAdapter(mapper), null, null);
+    }
+
+    public TaskSnapshotAgentExecutor(SnapshotRagService ragService, LlmGateway gateway, ToolRuntime tools,
+            ExecutionRecorderFactory recorderFactory, AgentTaskLifecycleTransactionService lifecycle,
+            AgentDecisionParser parser, TaskPromptBuilder prompts, ObjectMapper mapper, Clock clock,
+            TaskExecutionProperties executionProperties, TaskExternalCallDeadline externalCalls,
+            NativeToolCallDecisionAdapter nativeDecisionAdapter) {
+        this(ragService, gateway, tools, recorderFactory, lifecycle, parser, prompts, mapper, clock,
+                executionProperties, externalCalls, nativeDecisionAdapter, null, null);
     }
 
     @Autowired
@@ -83,7 +108,9 @@ public final class TaskSnapshotAgentExecutor {
             ExecutionRecorderFactory recorderFactory, AgentTaskLifecycleTransactionService lifecycle,
             AgentDecisionParser parser, TaskPromptBuilder prompts, ObjectMapper mapper, Clock clock,
             TaskExecutionProperties executionProperties, TaskExternalCallDeadline externalCalls,
-            NativeToolCallDecisionAdapter nativeDecisionAdapter) {
+            NativeToolCallDecisionAdapter nativeDecisionAdapter,
+            RagRetrievalLogMapper ragRetrievalLogMapper,
+            RagRetrievalHitLogMapper ragRetrievalHitLogMapper) {
         this.ragService = ragService;
         this.gateway = gateway;
         this.tools = tools;
@@ -95,6 +122,8 @@ public final class TaskSnapshotAgentExecutor {
         this.mapper = mapper;
         this.clock = clock;
         this.externalCalls = externalCalls;
+        this.ragRetrievalLogMapper = ragRetrievalLogMapper;
+        this.ragRetrievalHitLogMapper = ragRetrievalHitLogMapper;
         this.decisionMaxOutputTokens = executionProperties.getDecisionMaxOutputTokens();
         this.decisionJsonSchemaEnabled = executionProperties.isDecisionJsonSchemaEnabled();
         if (!executionProperties.isDecisionFormatExclusive()) {
@@ -120,7 +149,14 @@ public final class TaskSnapshotAgentExecutor {
                     ? nativeDecisionAdapter.projectTools(request.executionSnapshot().tools()) : List.of();
             state.recorder = recorderFactory.open(request.taskId());
             state.boundary();
-            SnapshotRagResult rag = retrieve(state);
+            SnapshotRagResult rag;
+            if (request.resumeContext() != null) {
+                state.restoreFrom(request.resumeContext().checkpoint());
+                rag = restorePersistedRag(request);
+                handleResumedApproval(state, request.resumeContext());
+            } else {
+                rag = retrieve(state);
+            }
             List<AgentToolSpec> allowedTools = request.executionSnapshot().tools().stream()
                     .map(tool -> new AgentToolSpec(Long.parseLong(tool.toolId()), tool.toolCode(),
                             tool.name(), tool.description(), tool.inputSchema())).toList();
@@ -163,7 +199,12 @@ public final class TaskSnapshotAgentExecutor {
                     plan = finish.answerPlan();
                     break;
                 }
-                invokeTool(state, (ToolCallDecision) decision);
+                try {
+                    invokeTool(state, (ToolCallDecision) decision);
+                } catch (ForceFinalAnswerSignal forceFinal) {
+                    plan = forceFinal.plan();
+                    break;
+                }
             }
             if (reason != TaskTerminationReason.ANSWERED) {
                 state.observations.add(mapper.createObjectNode().put("type", "BUDGET_LIMIT")
@@ -187,6 +228,11 @@ public final class TaskSnapshotAgentExecutor {
             });
             return TaskExecutionOutcome.completed(answer, reason, state.turns, state.toolCalls,
                     state.usage(), citations(answer, rag));
+        } catch (SuspendForApprovalSignal suspend) {
+            // Keep the suspended TOOL_CALL step active until human approval/rejection/cancel/expiry resolves it.
+            state.activeStep = null;
+            return TaskExecutionOutcome.waitingApproval(
+                    suspend.suspension(), state.turns, state.toolCalls, state.usage());
         } catch (TaskExecutionAbort abort) {
             return failure(state, abort);
         } catch (AgentExecutionException invalid) {
@@ -462,21 +508,164 @@ public final class TaskSnapshotAgentExecutor {
                 error == null ? null : error.code(), error == null ? null : error.getMessage());
     }
 
+    private SnapshotRagResult restorePersistedRag(TaskExecutionRequest request) {
+        if (ragRetrievalLogMapper == null || ragRetrievalHitLogMapper == null) {
+            return new SnapshotRagResult("", List.of(), 0, 0,
+                    com.agentflow.agent.snapshot.AgentTaskSnapshotResolver.EMBEDDING_PROFILE_CODE);
+        }
+        List<RagRetrievalLogRecord> logs = ragRetrievalLogMapper.selectByTaskIdOrdered(request.taskId());
+        if (logs.isEmpty()) {
+            return new SnapshotRagResult("", List.of(), 0, 0,
+                    com.agentflow.agent.snapshot.AgentTaskSnapshotResolver.EMBEDDING_PROFILE_CODE);
+        }
+        RagRetrievalLogRecord retrieval = logs.getFirst();
+        List<RagRetrievalHitLogRecord> hitRows = ragRetrievalHitLogMapper.selectByTaskIdOrdered(request.taskId());
+        List<RagRetrievalHitRecord> hits = new ArrayList<>(hitRows.size());
+        for (RagRetrievalHitLogRecord row : hitRows) {
+            if (!retrieval.getId().equals(row.getRetrievalId())) {
+                continue;
+            }
+            JsonNode metadata;
+            try {
+                metadata = mapper.readTree(row.getMetadataSnapshotJson());
+            } catch (JsonProcessingException ex) {
+                metadata = mapper.createObjectNode();
+            }
+            hits.add(new RagRetrievalHitRecord(
+                    row.getRankNo(),
+                    row.getCitationId(),
+                    row.getChunkIdSnapshot(),
+                    row.getDocumentIdSnapshot(),
+                    row.getKnowledgeBaseIdSnapshot(),
+                    row.getVectorGeneration(),
+                    row.getScore(),
+                    row.getContentSnapshot(),
+                    metadata
+            ));
+        }
+        return new SnapshotRagResult(
+                SnapshotRagService.formatEvidence(hits),
+                hits,
+                retrieval.getCandidateCount(),
+                retrieval.getStaleHitCount(),
+                retrieval.getEmbeddingProfileCode()
+        );
+    }
+
+    private void handleResumedApproval(State state, TaskResumeContext resume) {
+        StepHandle pendingStep = new StepHandle(
+                state.request.taskId(),
+                resume.stepId(),
+                resume.checkpoint().pendingStepIndex(),
+                StepType.TOOL_CALL
+        );
+        state.activeStep = pendingStep;
+        ObjectNode eventData = mapper.createObjectNode()
+                .put("stepId", pendingStep.stepId())
+                .put("toolCode", resume.toolCode())
+                .put("reused", false);
+
+        if (resume.decision() == ApprovalStatus.REJECTED) {
+            String reason = resume.decisionComment() == null || resume.decisionComment().isBlank()
+                    ? "Human reviewer rejected tool execution"
+                    : "Human reviewer rejected tool execution: " + resume.decisionComment();
+            if (reason.length() > 500) {
+                reason = reason.substring(0, 500);
+            }
+            state.toolCalls++;
+            tools.recordApprovalRejected(ToolExecutionCommand.taskScoped(
+                    resume.toolId(), state.request.taskId(), pendingStep.stepId(), state.request.userId(),
+                    state.request.agentId(), state.request.executionSnapshot(), resume.argumentsSnapshot(),
+                    state.request.deadlineAt(), state::boundary), reason);
+            TaskExecutionAbort rejection = new TaskExecutionAbort("TOOL_APPROVAL_REJECTED", reason);
+            failStep(state, pendingStep, rejection);
+            state.recorder.appendEvent(event(TaskEventType.TOOL_FINISHED,
+                    eventData.put("status", "REJECTED").put("errorCode", "TOOL_APPROVAL_REJECTED")));
+            state.rejectedActionKeys.add(resume.checkpoint().duplicateKey());
+            state.rejectedActionKeys.add(resume.toolCode());
+            ObjectNode obs = mapper.createObjectNode()
+                    .put("type", "TOOL_APPROVAL_REJECTED")
+                    .put("toolCode", resume.toolCode())
+                    .put("rejected", true)
+                    .put("guidance", "Human reviewer rejected executing tool " + resume.toolCode()
+                            + ". Do NOT request this write action again; synthesize a final answer based on existing read-only evidence.");
+            if (resume.decisionComment() != null && !resume.decisionComment().isBlank()) {
+                obs.put("decisionComment", resume.decisionComment());
+            }
+            state.observations.add(obs);
+            return;
+        }
+
+        // APPROVED: execute the frozen write tool ONCE with deterministic idempotency key.
+        phase(state, TaskPhase.EXECUTING_TOOL);
+        try {
+            state.boundary();
+            state.toolCalls++;
+            ToolExecutionCommand.ApprovalExecutionGrant grant = new ToolExecutionCommand.ApprovalExecutionGrant(
+                    resume.approvalId(),
+                    resume.inputSchemaHash(),
+                    resume.argumentsHash(),
+                    "task:" + state.request.taskId() + ":step:" + pendingStep.stepId()
+            );
+            ToolExecutionResult result = tools.execute(ToolExecutionCommand.taskScopedApproved(
+                    resume.toolId(), state.request.taskId(), pendingStep.stepId(), state.request.userId(),
+                    state.request.agentId(), state.request.executionSnapshot(), resume.argumentsSnapshot(),
+                    state.request.deadlineAt(), state::boundary, grant));
+            state.boundary();
+            if (result == null || !result.success() || !resume.toolCode().equals(result.toolCode())
+                    || result.summary() == null || result.summary().isBlank() || result.data() == null) {
+                throw new TaskExecutionAbort("AGENT_TOOL_FAILED", "Approved tool execution failed");
+            }
+            ObjectNode observation = prompts.observation(resume.toolCode(), result.summary(), result.data(), false);
+            state.observations.add(observation);
+            state.boundary();
+        } catch (RuntimeException ex) {
+            TaskExecutionAbort abort = asAbort(ex, "AGENT_TOOL_FAILED", "Approved tool execution failed");
+            failStep(state, pendingStep, abort);
+            state.recorder.appendEvent(event(TaskEventType.TOOL_FINISHED,
+                    eventData.put("status", "FAILED").put("errorCode", abort.code())));
+            throw abort;
+        }
+        state.recorder.completeStep(pendingStep, new StepSummary(eventData));
+        state.activeStep = null;
+        state.recorder.appendEvent(event(TaskEventType.TOOL_FINISHED, eventData.put("status", "SUCCESS")));
+    }
+
     private void invokeTool(State state, ToolCallDecision decision) {
         String key = duplicateKey(decision);
+        if (state.rejectedActionKeys.contains(key) || state.rejectedActionKeys.contains(decision.toolCode())) {
+            state.observations.add(mapper.createObjectNode()
+                    .put("type", "TOOL_APPROVAL_REJECTED")
+                    .put("toolCode", decision.toolCode())
+                    .put("rejected", true)
+                    .put("repeatBlocked", true)
+                    .put("guidance", "Repeated request for human-rejected tool " + decision.toolCode()
+                            + " was blocked. Proceed directly to final answer generation."));
+            throw new ForceFinalAnswerSignal(
+                    "Explain the diagnosis from existing read-only evidence and state clearly that "
+                            + decision.toolCode() + " was not executed because human approval was rejected.");
+        }
+        var frozenTool = state.request.executionSnapshot().tools().stream()
+                .filter(tool -> decision.toolId().toString().equals(tool.toolId()))
+                .findFirst()
+                .orElse(null);
+        boolean cacheableReadOnly = frozenTool != null
+                && ToolSideEffectClass.READ_ONLY.name().equals(frozenTool.effectiveSideEffectClass())
+                && !frozenTool.effectiveRequiresConfirmation();
         int occurrences = state.duplicateCounts.merge(key, 1, Integer::sum);
         if (occurrences >= 3) {
             throw new TaskExecutionAbort("AGENT_DUPLICATE_TOOL_LOOP", "Repeated tool intent forms a loop");
         }
+        boolean reuseCached = cacheableReadOnly && occurrences == 2 && state.cachedObservations.containsKey(key);
         phase(state, TaskPhase.EXECUTING_TOOL);
         StepHandle step = startStep(state, StepType.TOOL_CALL,
-                occurrences == 2 ? "Reuse existing tool observation" : "Execute snapshot tool");
+                reuseCached ? "Reuse existing tool observation" : "Execute snapshot tool");
         ObjectNode eventData = mapper.createObjectNode().put("stepId", step.stepId())
-                .put("toolCode", decision.toolCode()).put("reused", occurrences == 2);
+                .put("toolCode", decision.toolCode()).put("reused", reuseCached);
         state.recorder.appendEvent(event(TaskEventType.TOOL_STARTED, eventData));
         try {
             state.boundary();
-            if (occurrences == 2) {
+            if (reuseCached) {
                 tools.validateTaskSnapshot(ToolExecutionCommand.taskScoped(
                         decision.toolId(), state.request.taskId(), step.stepId(), state.request.userId(),
                         state.request.agentId(), state.request.executionSnapshot(), decision.arguments(),
@@ -485,11 +674,11 @@ public final class TaskSnapshotAgentExecutor {
                 reused.put("reused", true);
                 state.observations.add(reused);
             } else {
-                state.toolCalls++;
-                ToolExecutionResult result = tools.execute(ToolExecutionCommand.taskScoped(
+                ToolExecutionResult result = tools.execute(ToolExecutionCommand.taskScopedSuspendable(
                         decision.toolId(), state.request.taskId(), step.stepId(), state.request.userId(),
                         state.request.agentId(), state.request.executionSnapshot(), decision.arguments(),
                         state.request.deadlineAt(), state::boundary));
+                state.toolCalls++;
                 state.boundary();
                 if (result == null || !result.success() || !decision.toolCode().equals(result.toolCode())
                         || result.summary() == null || result.summary().isBlank() || result.data() == null) {
@@ -497,10 +686,53 @@ public final class TaskSnapshotAgentExecutor {
                 }
                 ObjectNode observation = prompts.observation(decision.toolCode(), result.summary(), result.data(), false);
                 state.observations.add(observation);
-                state.cachedObservations.put(key, observation);
+                if (cacheableReadOnly) {
+                    state.cachedObservations.put(key, observation);
+                }
             }
             state.boundary();
+        } catch (ToolApprovalRequiredException required) {
+            state.boundary();
+            long remainingMs = Math.max(1000L, Duration.between(clock.instant(), state.request.deadlineAt()).toMillis());
+            Map<String, Integer> checkpointDuplicates = new HashMap<>(state.duplicateCounts);
+            checkpointDuplicates.compute(key, (ignored, count) -> count == null || count <= 1 ? null : count - 1);
+            ApprovalResumeCheckpoint checkpoint = new ApprovalResumeCheckpoint(
+                    ApprovalResumeCheckpoint.SCHEMA_VERSION,
+                    remainingMs,
+                    state.turns,
+                    state.toolCalls,
+                    state.inputTokens,
+                    state.outputTokens,
+                    state.exact,
+                    state.estimated,
+                    step.stepId(),
+                    step.stepIndex(),
+                    decision.toolId(),
+                    decision.toolCode(),
+                    key,
+                    state.observations.stream().map(node -> (JsonNode) node.deepCopy()).toList(),
+                    checkpointDuplicates,
+                    copyObjectMap(state.cachedObservations),
+                    new HashSet<>(state.rejectedActionKeys)
+            );
+            String argsHash = ConfigCanonicalJson.sha256(required.arguments());
+            ApprovalSuspension suspension = new ApprovalSuspension(
+                    step.stepId(),
+                    decision.toolId(),
+                    required.tool().toolCode(),
+                    required.tool().name(),
+                    required.tool().effectiveSideEffectClass(),
+                    required.frozenTool().inputSchemaHash(),
+                    required.arguments(),
+                    argsHash,
+                    required.evaluation(),
+                    checkpoint
+            );
+            throw new SuspendForApprovalSignal(suspension);
         } catch (RuntimeException ex) {
+            if (!reuseCached) {
+                state.toolCalls++;
+            }
             TaskExecutionAbort abort = asAbort(ex, "AGENT_TOOL_FAILED", "Tool execution failed");
             failStep(state, step, abort);
             state.recorder.appendEvent(event(TaskEventType.TOOL_FINISHED,
@@ -510,6 +742,24 @@ public final class TaskSnapshotAgentExecutor {
         state.recorder.completeStep(step, new StepSummary(eventData));
         state.activeStep = null;
         state.recorder.appendEvent(event(TaskEventType.TOOL_FINISHED, eventData.put("status", "SUCCESS")));
+    }
+
+    private static Map<String, ObjectNode> copyObjectMap(Map<String, ObjectNode> source) {
+        Map<String, ObjectNode> copy = new HashMap<>();
+        source.forEach((k, v) -> copy.put(k, v.deepCopy()));
+        return copy;
+    }
+
+    private static final class SuspendForApprovalSignal extends RuntimeException {
+        private final ApprovalSuspension suspension;
+        SuspendForApprovalSignal(ApprovalSuspension suspension) { this.suspension = suspension; }
+        ApprovalSuspension suspension() { return suspension; }
+    }
+
+    private static final class ForceFinalAnswerSignal extends RuntimeException {
+        private final String plan;
+        ForceFinalAnswerSignal(String plan) { this.plan = plan; }
+        String plan() { return plan; }
     }
 
     private int outputCapForNativeTools(State state, List<LlmMessage> messages, int reserved, int desired,
@@ -828,10 +1078,28 @@ public final class TaskSnapshotAgentExecutor {
         private final List<JsonNode> observations = new ArrayList<>();
         private final Map<String, Integer> duplicateCounts = new HashMap<>();
         private final Map<String, ObjectNode> cachedObservations = new HashMap<>();
+        private final Set<String> rejectedActionKeys = new HashSet<>();
 
         State(TaskExecutionRequest request) {
             this.request = request;
             this.settings = request.executionSnapshot().executionSettings();
+        }
+
+        void restoreFrom(ApprovalResumeCheckpoint checkpoint) {
+            this.turns = checkpoint.decisionTurnsUsed();
+            this.toolCalls = checkpoint.toolCallsUsed();
+            this.inputTokens = checkpoint.inputTokens();
+            this.outputTokens = checkpoint.outputTokens();
+            this.exact = checkpoint.exactUsage();
+            this.estimated = checkpoint.estimatedUsage();
+            this.observations.clear();
+            checkpoint.observations().forEach(obs -> this.observations.add(obs.deepCopy()));
+            this.duplicateCounts.clear();
+            this.duplicateCounts.putAll(checkpoint.duplicateCounts());
+            this.cachedObservations.clear();
+            checkpoint.cachedObservations().forEach((k, v) -> this.cachedObservations.put(k, v.deepCopy()));
+            this.rejectedActionKeys.clear();
+            this.rejectedActionKeys.addAll(checkpoint.rejectedActionKeys());
         }
         void boundary() {
             if (request.cancellationProbe().isCancellationRequested()) {

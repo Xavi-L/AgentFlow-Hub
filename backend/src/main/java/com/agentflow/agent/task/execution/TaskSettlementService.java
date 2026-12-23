@@ -46,7 +46,61 @@ public class TaskSettlementService {
     public boolean settle(long taskId, TaskExecutionOutcome observed, Instant observedAt) {
         Objects.requireNonNull(observed);
         Objects.requireNonNull(observedAt);
+        if (observed.resultType() == TaskExecutionResultType.WAITING_APPROVAL) {
+            return persistSuspension(taskId, () -> lifecycle.suspendForApproval(taskId, observed, observedAt));
+        }
         return persist(taskId, () -> lifecycle.settleObserved(taskId, observed, observedAt), false);
+    }
+
+    private boolean persistSuspension(long taskId, Persistence write) {
+        boolean interrupted = Thread.interrupted();
+        try {
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                String stage = "SUSPEND_READ_BACK";
+                try {
+                    AgentTask current = query.findById(taskId);
+                    if (terminalOrWaitingApproval(current)) return true;
+                    if (current == null) throw new IllegalStateException("Suspension task is missing");
+                    stage = "SUSPEND_TRANSACTION";
+                    if (write.save()) return true;
+                    stage = "SUSPEND_CONDITIONAL_READ_BACK";
+                    if (terminalOrWaitingApproval(query.findById(taskId))) return true;
+                    throw new IllegalStateException("Conditional suspension left an unexpected task status");
+                } catch (RuntimeException failure) {
+                    if (!"SUSPEND_READ_BACK".equals(stage)) {
+                        try {
+                            if (terminalOrWaitingApproval(query.findById(taskId))) return true;
+                        } catch (RuntimeException readFailure) {
+                            if (!transientDatabaseFailure(readFailure)) {
+                                degrade(taskId, attempt, "SUSPEND_COMMIT_READ_BACK", readFailure);
+                                return false;
+                            }
+                            stage = "SUSPEND_COMMIT_READ_BACK";
+                        }
+                    }
+                    if (attempt == 3 || !transientDatabaseFailure(failure)) {
+                        degrade(taskId, attempt, stage, failure);
+                        return false;
+                    }
+                    try {
+                        sleeper.sleep(BACKOFF_MS[attempt - 1]);
+                    } catch (InterruptedException stopped) {
+                        interrupted = true;
+                        degrade(taskId, attempt, "SUSPEND_BACKOFF_INTERRUPTED", stopped);
+                        return false;
+                    }
+                }
+            }
+            throw new IllegalStateException("Unreachable suspension loop");
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    private static boolean terminalOrWaitingApproval(AgentTask task) {
+        if (task == null) return false;
+        TaskStatus status = TaskStatus.valueOf(task.getStatus());
+        return status.isTerminal() || status == TaskStatus.WAITING_APPROVAL;
     }
 
     /** Includes work already committed/queued when runtime admission is closed. */

@@ -3,6 +3,7 @@ package com.agentflow.agent.task.model;
 public enum TaskStatus {
     QUEUED,
     RUNNING,
+    WAITING_APPROVAL,
     COMPLETED,
     FAILED,
     CANCELLED,

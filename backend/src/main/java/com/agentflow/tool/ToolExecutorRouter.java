@@ -24,8 +24,18 @@ public class ToolExecutorRouter {
     }
 
     public BuiltinToolHandler.HandlerResult execute(ToolDefinition tool, JsonNode arguments) {
+        return execute(tool, arguments, null);
+    }
+
+    public BuiltinToolHandler.HandlerResult execute(
+            ToolDefinition tool,
+            JsonNode arguments,
+            BuiltinToolExecutionContext context
+    ) {
         if ("BUILTIN".equals(tool.type())) {
-            return builtinToolExecutor.execute(tool, arguments);
+            return context == null
+                    ? builtinToolExecutor.execute(tool, arguments)
+                    : builtinToolExecutor.execute(tool, arguments, context);
         }
         throw new IllegalStateException("The router only supports BUILTIN definitions here");
     }

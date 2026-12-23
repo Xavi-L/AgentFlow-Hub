@@ -91,6 +91,48 @@ public interface AgentStepMapper {
             @Param("endedAt") OffsetDateTime endedAt
     );
 
+    @Update("""
+            UPDATE agent_step
+            SET status = 'FAILED',
+                summary = '{}'::jsonb,
+                error_code = #{errorCode},
+                error_message = #{errorMessage},
+                ended_at = #{endedAt},
+                latency_ms = GREATEST(0, CAST(FLOOR(EXTRACT(EPOCH FROM (#{endedAt} - started_at)) * 1000) AS BIGINT))
+            WHERE id = #{stepId}
+              AND task_id = #{taskId}
+              AND status = 'RUNNING'
+            """)
+    int failSuspendedStep(
+            @Param("taskId") long taskId,
+            @Param("stepId") long stepId,
+            @Param("errorCode") String errorCode,
+            @Param("errorMessage") String errorMessage,
+            @Param("endedAt") OffsetDateTime endedAt
+    );
+
+    /**
+     * Closes a suspended TOOL_CALL step left RUNNING when a resumed (approved/rejected) task is
+     * terminated while QUEUED, before any worker re-claimed it. Never-started tasks have no steps.
+     */
+    @Update("""
+            UPDATE agent_step
+            SET status = 'FAILED',
+                summary = '{}'::jsonb,
+                error_code = #{errorCode},
+                error_message = #{errorMessage},
+                ended_at = #{endedAt},
+                latency_ms = GREATEST(0, CAST(FLOOR(EXTRACT(EPOCH FROM (#{endedAt} - started_at)) * 1000) AS BIGINT))
+            WHERE task_id = #{taskId}
+              AND status = 'RUNNING'
+            """)
+    int failAllRunningStepsOfQueuedTerminatedTask(
+            @Param("taskId") long taskId,
+            @Param("errorCode") String errorCode,
+            @Param("errorMessage") String errorMessage,
+            @Param("endedAt") OffsetDateTime endedAt
+    );
+
     @Select("""
             SELECT id, task_id, step_index, step_type, status, title,
                    summary::text AS summary_json, error_code, error_message,

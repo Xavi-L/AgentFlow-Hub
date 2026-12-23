@@ -8,4 +8,9 @@ public interface ToolRuntime {
     default void validateTaskSnapshot(ToolExecutionCommand command) {
         throw new UnsupportedOperationException("Task snapshot validation is not configured");
     }
+
+    /** Persists a REJECTED tool_call_log when human approval rejects a suspended write call. */
+    default void recordApprovalRejected(ToolExecutionCommand command, String safeReason) {
+        throw new UnsupportedOperationException("Approval rejection audit logging is not configured");
+    }
 }

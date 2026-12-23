@@ -48,7 +48,7 @@ class AgentBindingMapperTest {
     }
 
     @Test
-    void shouldAllowTheTwoV01BuiltinToolsAndEligibleReadOnlyMcpTools() {
+    void shouldAllowTheBindableBuiltinToolsAndEligibleReadOnlyMcpTools() {
         MybatisConfiguration configuration = configuration(AgentToolBindingMapper.class);
         BoundSql sql = configuration.getMappedStatement(
                 AgentToolBindingMapper.class.getName() + ".selectBindableToolIds"
@@ -57,7 +57,7 @@ class AgentBindingMapperTest {
         assertThat(sql.getSql()).contains(
                 "FROM tool_definition td",
                 "LEFT JOIN mcp_server ms",
-                "td.tool_code IN ('order_query', 'payment_log_query')",
+                "td.tool_code IN ('order_query', 'payment_log_query', 'payment_issue_ticket_create')",
                 "td.type = 'BUILTIN'",
                 "td.type = 'MCP'",
                 "td.retry_count = 0",

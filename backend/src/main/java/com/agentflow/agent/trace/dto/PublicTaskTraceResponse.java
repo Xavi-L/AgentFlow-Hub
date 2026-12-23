@@ -15,13 +15,21 @@ import java.util.Objects;
 public record PublicTaskTraceResponse(
         AgentTaskResponse task, JsonNode executionSnapshot, List<Step> steps,
         List<SafeTaskEventResponse> events,
-        List<PolicyCheck> policyChecks
+        List<PolicyCheck> policyChecks,
+        List<Approval> approvals
 ) {
     public PublicTaskTraceResponse(
             AgentTaskResponse task, JsonNode executionSnapshot, List<Step> steps,
             List<SafeTaskEventResponse> events
     ) {
-        this(task, executionSnapshot, steps, events, List.of());
+        this(task, executionSnapshot, steps, events, List.of(), List.of());
+    }
+
+    public PublicTaskTraceResponse(
+            AgentTaskResponse task, JsonNode executionSnapshot, List<Step> steps,
+            List<SafeTaskEventResponse> events, List<PolicyCheck> policyChecks
+    ) {
+        this(task, executionSnapshot, steps, events, policyChecks, List.of());
     }
 
     @JsonProperty("configuration")
@@ -34,6 +42,7 @@ public record PublicTaskTraceResponse(
         steps = copy(steps, "steps");
         events = copy(events, "events");
         policyChecks = copy(policyChecks, "policyChecks");
+        approvals = copy(approvals, "approvals");
     }
 
     @Override
@@ -221,6 +230,34 @@ public record PublicTaskTraceResponse(
     ) {
         public PolicyCheck {
             policyCodes = copy(policyCodes, "policyCodes");
+        }
+    }
+
+    public record Approval(
+            String id,
+            String stepId,
+            String toolId,
+            String toolCode,
+            String toolName,
+            String sideEffectClass,
+            JsonNode argumentsSnapshot,
+            String argumentsHash,
+            String policyCheckLogId,
+            String status,
+            String decisionBy,
+            String decisionComment,
+            OffsetDateTime decidedAt,
+            OffsetDateTime expiresAt,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt
+    ) {
+        public Approval {
+            argumentsSnapshot = copyJson(argumentsSnapshot, "argumentsSnapshot");
+        }
+
+        @Override
+        public JsonNode argumentsSnapshot() {
+            return argumentsSnapshot.deepCopy();
         }
     }
 

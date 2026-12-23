@@ -1,0 +1,33 @@
+{
+  "slice": "V1.2-B",
+  "date": "2026-12-24",
+  "baseCommit": "fb0cfe3",
+  "migration": "V28__create_approval_request_and_demo_support_ticket.sql",
+  "status": "PASSED",
+  "evidence": {
+    "unitTests": {
+      "nonHttpTestsRun": 1117,
+      "nonHttpFailures": 0,
+      "nonHttpErrors": 0,
+      "httpWireTestsRun": 16,
+      "httpWireFailures": 0
+    },
+    "postgres18AndJvmRestartAcceptance": {
+      "command": "bash scripts/v12b-approval-acceptance.sh",
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v12b-approval.9RtRhn",
+      "integrationTestsRun": 16,
+      "integrationFailures": 0,
+      "integrationErrors": 0,
+      "jvmRestartPreservation": "PASSED",
+      "verifiedCases": [
+        "V28 migration, payment_issue_ticket_create seed, approval_request & demo_support_ticket tables",
+        "Suspend -> anti-enumeration 404 / ADMIN inspect without resumeCheckpoint -> idempotent approve + conflict reject 409 -> single ticket -> COMPLETE Episode",
+        "Reject + stubborn LLM retry guard -> single approval, 0 tickets, REJECTED:TOOL_APPROVAL_REJECTED, COMPLETE Episode",
+        "4-way concurrent race (2x approve + reject + cancel) -> single winner, <=1 ticket, 0 lingering RUNNING steps, COMPLETE Episode",
+        "Conversation active lock blocks 2nd turn while WAITING_APPROVAL + sweeper & lazy expiry to TIMED_OUT/APPROVAL_EXPIRED",
+        "Mid-approval tool disable rejected at runtime with TOOL_NOT_FOUND and 0 tickets",
+        "Real JVM kill -9 + CONTROLLED_SINGLE_HOST restart preserves WAITING_APPROVAL, approves idempotently, creates 1 ticket, COMPLETE Episode"
+      ]
+    }
+  }
+}
