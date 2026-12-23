@@ -57,7 +57,7 @@ def environment(repo, inherited):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', choices=('v47', 'v03b', 'v10c', 'v11a', 'v11a-eval-ab'), required=True)
+    parser.add_argument('--target', choices=('v47', 'v03b', 'v10c', 'v11a', 'v11a-eval-ab', 'v12c'), required=True)
     parser.add_argument('--preflight-only', action='store_true')
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[1]
@@ -72,6 +72,7 @@ def main():
         'v10c': 'v10c-real-provider-acceptance.sh',
         'v11a': 'v11a-real-provider-acceptance.sh',
         'v11a-eval-ab': 'v11a-eval-ab-acceptance.sh',
+        'v12c': 'v12c-real-provider-acceptance.sh',
     }
     script = repo / 'scripts' / script_map[args.target]
     command = ['bash', str(script)] + (['--preflight-only'] if args.preflight_only else [])

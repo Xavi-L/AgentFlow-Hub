@@ -1,10 +1,11 @@
 import { shallowReactive } from 'vue'
 import { api, ApiError } from '../lib/api'
+import { notifyApprovalsChanged } from '../lib/approval-api'
 import { EventLedger, ProtocolError, rebuildTrace, stableJson } from '../lib/events'
 import { compareSequence, resourceId } from '../lib/sequence'
 import { hasSession, onSessionClear, session } from '../lib/session'
 import { readTaskStream, type StreamOptions } from '../lib/stream'
-import { isTerminal, type Json, type Task, type TaskEvent, type TaskStatus, type TaskTrace } from '../lib/types'
+import { isTerminal, type Json, type PendingApprovalSummary, type Task, type TaskEvent, type TaskStatus, type TaskTrace } from '../lib/types'
 
 export type ConnectionState = 'idle' | 'loading' | 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'stopped' | 'closed'
 export interface RuntimeState {
@@ -127,11 +128,38 @@ export function createTaskRuntime(overrides: Partial<RuntimeDependencies> = {}) 
       // A cancellation GET/POST may observe a newer committed snapshot before SSE replays it.
       // Apply historical events to the timeline without rolling that snapshot's fields back.
       if (compareSequence(applied.sequenceNo, task.lastEventSequence) >= 0) {
-        if (applied.eventType === 'TASK_CREATED' || applied.eventType === 'TASK_STARTED' || isTerminalEvent(applied)) {
+        if (applied.eventType === 'TASK_CREATED' || applied.eventType === 'TASK_STARTED'
+          || applied.eventType === 'APPROVAL_REQUIRED' || applied.eventType === 'APPROVAL_RESOLVED'
+          || isTerminalEvent(applied)) {
           task.status = applied.payload.status as TaskStatus
         }
         if (applied.eventType === 'TASK_STARTED' || applied.eventType === 'PHASE_CHANGED') task.phase = applied.payload.phase as string
-        if (isTerminalEvent(applied)) task.terminationReason = applied.payload.terminationReason as string
+        if (applied.eventType === 'APPROVAL_REQUIRED') {
+          task.phase = null
+          task.pendingApproval = {
+            approvalId: String(applied.payload.approvalId),
+            stepId: String(applied.payload.stepId),
+            toolId: null,
+            toolCode: String(applied.payload.toolCode),
+            toolName: String(applied.payload.toolName),
+            sideEffectClass: String(applied.payload.sideEffectClass),
+            argumentsSnapshot: applied.payload.argumentsSummary as Json,
+            status: 'PENDING',
+            expiresAt: String(applied.payload.expiresAt),
+            createdAt: applied.createdAt,
+          } as PendingApprovalSummary
+          notifyApprovalsChanged()
+        }
+        if (applied.eventType === 'APPROVAL_RESOLVED') {
+          task.phase = null
+          task.pendingApproval = null
+          notifyApprovalsChanged()
+        }
+        if (isTerminalEvent(applied)) {
+          task.terminationReason = applied.payload.terminationReason as string
+          task.pendingApproval = null
+          notifyApprovalsChanged()
+        }
         if (applied.payload.errorCode && isTerminalEvent(applied)) task.errorCode = applied.payload.errorCode as string
         task.lastEventSequence = applied.sequenceNo
         task.updatedAt = applied.createdAt

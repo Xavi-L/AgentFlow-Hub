@@ -71,11 +71,19 @@ describe('Agent configuration and dependency boundaries', () => {
     expect(sameBindingIds(['7', unresolved], [unresolved, '7'])).toBe(false)
   })
 
-  it('uses discovered IDs and allows only the two active built-in tools', () => {
-    const list = [tool('9007199254740993'), tool('9007199254740995', 'payment_log_query'), tool('1', 'report_generate'),
-      { ...tool('2'), type: 'HTTP' }, { ...tool('3'), status: 'DISABLED' }]
-    expect(list.filter(isSelectableTool).map(value => value.id)).toEqual(['9007199254740993', '9007199254740995'])
-    expect(validateToolSelection(['9007199254740993'], list)).toBe('')
+  it('uses discovered IDs and allows only the three active built-in tools (including governed write tool)', () => {
+    const list = [
+      tool('9007199254740993'),
+      tool('9007199254740995', 'payment_log_query'),
+      { ...tool('300000000000000001', 'payment_issue_ticket_create'), requiresConfirmation: true, sideEffectClass: 'IDEMPOTENT_WRITE' },
+      tool('1', 'report_generate'),
+      { ...tool('2'), type: 'HTTP' },
+      { ...tool('3'), status: 'DISABLED' },
+    ]
+    expect(list.filter(isSelectableTool).map(value => value.id)).toEqual([
+      '9007199254740993', '9007199254740995', '300000000000000001',
+    ])
+    expect(validateToolSelection(['9007199254740993', '300000000000000001'], list)).toBe('')
     expect(validateToolSelection(['1'], list)).not.toBe('')
     expect(validateToolSelection(['999'], list)).not.toBe('')
   })

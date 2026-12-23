@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.spec.ts',
-  testIgnore: ['**/real-provider.spec.ts', '**/failure-recovery.spec.ts', '**/task-restart-recovery.spec.ts', '**/mcp-workflow.spec.ts', '**/conversation-workflow.spec.ts'],
+  testIgnore: ['**/real-provider.spec.ts', '**/failure-recovery.spec.ts', '**/task-restart-recovery.spec.ts', '**/mcp-workflow.spec.ts', '**/conversation-workflow.spec.ts', '**/approval-workflow.spec.ts', '**/v12c-real-approval.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,

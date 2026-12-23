@@ -1,6 +1,38 @@
 export type Decimal = string
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
-export type TaskStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT'
+export type TaskStatus = 'QUEUED' | 'RUNNING' | 'WAITING_APPROVAL' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT'
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED'
+export interface PendingApprovalSummary {
+  approvalId: Decimal
+  stepId: Decimal
+  toolId?: Decimal | null
+  toolCode: string
+  toolName: string
+  sideEffectClass: string
+  argumentsSnapshot: Json
+  status: ApprovalStatus
+  expiresAt: string
+  createdAt: string
+}
+export interface ApprovalRecord {
+  approvalId: Decimal
+  taskId: Decimal
+  stepId: Decimal
+  toolId: Decimal
+  toolCode: string
+  toolName: string
+  sideEffectClass: string
+  argumentsSnapshot: Json
+  argumentsHash: string
+  policyCheckLogId?: Decimal | null
+  status: ApprovalStatus
+  decisionBy?: Decimal | null
+  decisionComment?: string | null
+  decidedAt?: string | null
+  expiresAt: string
+  createdAt: string
+  updatedAt: string
+}
 export interface User { id: Decimal; username: string; displayName: string; role: string }
 export interface LoginResponse { accessToken: string; tokenType: string; expiresIn: number; user: User }
 export interface Page<T> { items: T[]; page: number; pageSize: number; total: number | Decimal; hasNext: boolean }
@@ -67,10 +99,12 @@ export interface Task extends TaskSummary {
   startedAt: string | null; lastEventSequence: Decimal
   recovery?: TaskRecovery | null
   configuration?: TaskConfiguration | null
+  pendingApproval?: PendingApprovalSummary | null
 }
 export const EVENT_TYPES = [
   'TASK_CREATED', 'TASK_STARTED', 'PHASE_CHANGED', 'RAG_FINISHED', 'DECISION_FINISHED',
-  'TOOL_STARTED', 'TOOL_FINISHED', 'FINAL_GENERATION_STARTED', 'ANSWER_CHUNK',
+  'TOOL_STARTED', 'TOOL_FINISHED', 'APPROVAL_REQUIRED', 'APPROVAL_RESOLVED',
+  'FINAL_GENERATION_STARTED', 'ANSWER_CHUNK',
   'TASK_COMPLETED', 'TASK_FAILED', 'TASK_CANCELLED', 'TASK_TIMED_OUT',
 ] as const
 export type EventType = typeof EVENT_TYPES[number]
@@ -107,5 +141,38 @@ export interface TraceStep {
   latencyMs: number | Decimal | null; createdAt: string
   llmCalls: TraceLlmCall[]; ragRetrievals: TraceRagRetrieval[]; toolCalls: TraceToolCall[]
 }
-export interface TaskTrace { task: Task; executionSnapshot: Json; steps: TraceStep[]; events: TaskEvent[] }
+export interface TracePolicyCheck {
+  id: Decimal
+  stepId: Decimal
+  toolId: Decimal
+  toolCode: string
+  policyVersion: string
+  decision: string
+  policyCodes: string[]
+  safeReason: string
+  inputFingerprint: string
+  createdAt: string
+}
+export interface TraceApproval {
+  id: Decimal
+  stepId: Decimal
+  toolId: Decimal
+  toolCode: string
+  toolName: string
+  sideEffectClass: string
+  argumentsSnapshot: Json
+  argumentsHash: string
+  policyCheckLogId?: Decimal | null
+  status: ApprovalStatus
+  decisionBy?: Decimal | null
+  decisionComment?: string | null
+  decidedAt?: string | null
+  expiresAt: string
+  createdAt: string
+  updatedAt: string
+}
+export interface TaskTrace {
+  task: Task; executionSnapshot: Json; steps: TraceStep[]; events: TaskEvent[]
+  policyChecks?: TracePolicyCheck[]; approvals?: TraceApproval[]
+}
 export const isTerminal = (status?: string): boolean => ['COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT'].includes(status ?? '')

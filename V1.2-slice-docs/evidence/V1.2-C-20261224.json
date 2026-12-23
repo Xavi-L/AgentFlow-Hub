@@ -1,0 +1,47 @@
+{
+  "slice": "V1.2-C",
+  "date": "2026-12-24",
+  "baseCommit": "11c266a",
+  "status": "PASSED",
+  "evidence": {
+    "frontendUnitAndBuild": {
+      "command": "npm --prefix frontend test && npm --prefix frontend run build",
+      "testFilesPassed": 14,
+      "testsPassed": 155,
+      "failures": 0,
+      "buildPassed": true
+    },
+    "controlledBrowserMatrix": {
+      "command": "bash scripts/v12c-browser-acceptance.sh",
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v12c-browser.BQs6Zd",
+      "testsPassed": 5,
+      "failures": 0,
+      "scenarios": [
+        "Agent read-only/write badges + SSE approval card + page reload recovery + /approvals + nav badge + approve -> 1 ticket + Trace Policy/Approval + COMPLETE Episode",
+        "Reject approval + stubborn retry guard -> COMPLETED with 0 tickets and 1 REJECTED approval",
+        "Cancel while WAITING_APPROVAL -> CANCELLED with 0 tickets",
+        "Expire via ApprovalExpirationSweeper -> live SSE TIMED_OUT / APPROVAL_EXPIRED with 0 tickets",
+        "Real JVM kill -9 + CONTROLLED_SINGLE_HOST restart -> browser reload preserves approval card -> approve -> 1 ticket"
+      ]
+    },
+    "realModelRealBrowserE2E": {
+      "command": "python3 scripts/evaluation-with-ide-env.py --target v12c",
+      "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v12c-real.N98amo",
+      "providerBoundary": "REAL external glm-5.2 + REAL DashScope text-embedding-v4 (1024d) + REAL Qdrant + REAL PG18 (V1-V28) + REAL Chromium browser; production classpath only",
+      "testsPassed": 1,
+      "failures": 0,
+      "taskId": "2135789886833651713",
+      "approvalId": "2135789905611550722",
+      "ticketId": "2135789908534980609",
+      "ticketIdempotencyKey": "task:2135789886833651713:step:2135789905565413378",
+      "ticketOrderNo": "order_1024",
+      "ticketCountBeforeApprove": 0,
+      "ticketCountAfterApprove": 1,
+      "toolCalls": ["order_query", "payment_log_query", "payment_issue_ticket_create"],
+      "policyCheckCount": 3,
+      "approvalCount": 1,
+      "episodeCompletenessStatus": "COMPLETE",
+      "executionLatencyMs": 9086
+    }
+  }
+}

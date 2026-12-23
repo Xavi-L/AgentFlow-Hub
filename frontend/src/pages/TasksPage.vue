@@ -8,6 +8,7 @@ import { createTaskRuntime } from '../stores/runtime'
 import type { ConversationDetail, ConversationSummary, ConversationTurn, TaskSummary } from '../lib/types'
 import { isTerminal } from '../lib/types'
 import { connections, message, phases, statuses, taskFailureMessage, timestamp } from '../presentation'
+import ApprovalCard from '../components/ApprovalCard.vue'
 
 const route = useRoute(), router = useRouter()
 type Agent = { id: string; name: string; description: string | null; status: string }
@@ -489,7 +490,14 @@ onBeforeUnmount(() => {
                     {{ cancelTurnBusy ? '正在请求…' : turnRuntime.state.task.cancelRequestedAt ? '已请求取消' : '取消本轮' }}
                   </button>
                 </div>
-                <p class="answer-text" data-testid="turn-answer">{{ turnRuntime.state.answer || '任务正在执行，等待最终答案写入…' }}</p>
+                <ApprovalCard
+                  v-if="turnRuntime.state.task?.status === 'WAITING_APPROVAL' && turnRuntime.state.task.pendingApproval"
+                  :approval="turnRuntime.state.task.pendingApproval"
+                  :task-id="turnRuntime.state.task.taskId"
+                  :disabled="cancelTurnBusy"
+                  @decided="() => { if (turnRuntime.state.connection === 'stopped' || turnRuntime.state.connection === 'closed') void turnRuntime.retry() }"
+                />
+                <p class="answer-text" data-testid="turn-answer">{{ turnRuntime.state.answer || (turnRuntime.state.task?.status === 'WAITING_APPROVAL' ? '写工具调用等待人工审批确认…' : '任务正在执行，等待最终答案写入…') }}</p>
               </template>
               <template v-else-if="turn.finalAnswer">
                 <p class="answer-text" data-testid="turn-answer">{{ turn.finalAnswer }}</p>

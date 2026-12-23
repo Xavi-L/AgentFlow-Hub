@@ -8,6 +8,8 @@ export interface SnapshotToolMetadata {
   mcpServerId: string | null
   mcpServerCode: string | null
   implementationVersion: string | null
+  sideEffectClass: string
+  requiresConfirmation: boolean
 }
 
 export interface ToolSourceInfo {
@@ -46,6 +48,8 @@ export function extractSnapshotTools(executionSnapshot: Json | null | undefined)
       mcpServerId: nonEmptyString(record.mcpServerId),
       mcpServerCode: nonEmptyString(record.mcpServerCode),
       implementationVersion: nonEmptyString(record.implementationVersion),
+      sideEffectClass: nonEmptyString(record.sideEffectClass) ?? 'READ_ONLY',
+      requiresConfirmation: record.requiresConfirmation === true,
     })
   }
   return result

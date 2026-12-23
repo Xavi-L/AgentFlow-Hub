@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.OffsetDateTime;
 import java.util.Objects;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -43,10 +44,22 @@ public class AgentTaskLifecycleTransactionService {
             Clock clock,
             TaskExecutionAdmission admission
     ) {
-        this(taskMapper, eventAppender, objectMapper, clock, admission, null);
+        this(taskMapper, eventAppender, objectMapper, clock, admission, (ApprovalTransactionService) null);
     }
 
     @Autowired
+    public AgentTaskLifecycleTransactionService(
+            AgentTaskMapper taskMapper,
+            TaskEventAppender eventAppender,
+            ObjectMapper objectMapper,
+            Clock clock,
+            TaskExecutionAdmission admission,
+            ObjectProvider<ApprovalTransactionService> approvalTransactions
+    ) {
+        this(taskMapper, eventAppender, objectMapper, clock, admission,
+                approvalTransactions == null ? null : approvalTransactions.getIfAvailable());
+    }
+
     public AgentTaskLifecycleTransactionService(
             AgentTaskMapper taskMapper,
             TaskEventAppender eventAppender,

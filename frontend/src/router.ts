@@ -10,12 +10,14 @@ import McpServersPage from './pages/McpServersPage.vue'
 import McpServerDetailPage from './pages/McpServerDetailPage.vue'
 import AgentsPage from './pages/AgentsPage.vue'
 import AgentPage from './pages/AgentPage.vue'
+import ApprovalsPage from './pages/ApprovalsPage.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: LoginPage },
     { path: '/tasks', component: TasksPage },
+    { path: '/approvals', component: ApprovalsPage },
     { path: '/agents', component: AgentsPage },
     { path: '/agents/:agentId', component: AgentPage },
     { path: '/knowledge-bases', component: KnowledgeBasesPage },

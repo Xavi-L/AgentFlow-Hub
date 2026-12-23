@@ -61,4 +61,38 @@ describe('lossless protocol boundaries', () => {
     expect(() => rebuildTrace({ ...trace, events: [event('1')] }, taskId)).toThrow(/游标/)
     expect(() => rebuildTrace({ ...trace, events: [event('1'), event('1')] }, taskId)).toThrow(/重复/)
   })
+
+  it('validates APPROVAL_REQUIRED and APPROVAL_RESOLVED event payloads strictly', () => {
+    const ledger = new EventLedger(taskId)
+    ledger.apply(event('1', 'TASK_CREATED', { status: 'QUEUED' }))
+    ledger.apply(event('2', 'APPROVAL_REQUIRED', {
+      status: 'WAITING_APPROVAL',
+      approvalId: '9007199254740993',
+      stepId: '9007199254740994',
+      toolCode: 'payment_issue_ticket_create',
+      toolName: '支付异常工单创建',
+      sideEffectClass: 'IDEMPOTENT_WRITE',
+      argumentsSummary: { orderNo: 'order_1024' },
+      expiresAt: '2026-12-24T02:00:00Z',
+    }))
+    ledger.apply(event('3', 'APPROVAL_RESOLVED', {
+      approvalId: '9007199254740993',
+      stepId: '9007199254740994',
+      toolCode: 'payment_issue_ticket_create',
+      decision: 'APPROVED',
+      status: 'QUEUED',
+      comment: 'verified',
+    }))
+    expect(ledger.cursor).toBe('3')
+    expect(() => ledger.apply(event('4', 'APPROVAL_REQUIRED', {
+      status: 'RUNNING',
+      approvalId: '9007199254740993',
+      stepId: '9007199254740994',
+      toolCode: 'payment_issue_ticket_create',
+      toolName: 'x',
+      sideEffectClass: 'IDEMPOTENT_WRITE',
+      argumentsSummary: {},
+      expiresAt: '2026-12-24T02:00:00Z',
+    }))).toThrow(ProtocolError)
+  })
 })

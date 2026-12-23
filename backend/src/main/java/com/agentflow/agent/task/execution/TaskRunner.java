@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -46,10 +47,25 @@ public class TaskRunner {
             TaskSettlementService settlement
     ) {
         this(lifecycleTransactions, queryService, executionDelegate, objectMapper, clock,
-                admission, settlement, null);
+                admission, settlement, (ApprovalTransactionService) null);
     }
 
     @Autowired
+    public TaskRunner(
+            AgentTaskLifecycleTransactionService lifecycleTransactions,
+            AgentTaskQueryService queryService,
+            TaskExecutionDelegate executionDelegate,
+            ObjectMapper objectMapper,
+            Clock clock,
+            TaskExecutionAdmission admission,
+            TaskSettlementService settlement,
+            ObjectProvider<ApprovalTransactionService> approvalTransactions
+    ) {
+        this(lifecycleTransactions, queryService, executionDelegate, objectMapper, clock,
+                admission, settlement,
+                approvalTransactions == null ? null : approvalTransactions.getIfAvailable());
+    }
+
     public TaskRunner(
             AgentTaskLifecycleTransactionService lifecycleTransactions,
             AgentTaskQueryService queryService,

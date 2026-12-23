@@ -238,6 +238,31 @@ bash scripts/v11b-browser-acceptance.sh                  # V1.1-B：受控浏览
 
 完整 4/4 门禁核对见 [V1.1 Release Gate](release-docs/V1.1_RELEASE_GATE.md) 与 [V1.1 发布说明](release-docs/V1.1_RELEASE_NOTES.md)。
 
+## V1.2 写工具治理、最小 ToolPolicy 与人工审批（HITL）
+
+V1.2 在 V1.1 基线上引入了**受控写工具治理与持久化人工审批（Human-in-the-Loop）闭环**：
+
+1. **工具副作用分级与最小 `ToolPolicy`（V1.2-A，`V27` 迁移）**：
+   - 扩展 `tool_definition.side_effect_class`（`READ_ONLY` / `IDEMPOTENT_WRITE` / `NON_IDEMPOTENT_WRITE`）并新增审计表 `policy_check_log`（仅保存规范化参数 SHA-256 指纹与安全原因，零敏感明文落盘）。
+   - `ToolPolicyEvaluator`（`tool-policy-v1`）严格置于 `ToolRuntime` 硬校验之后、执行器分发之前：非幂等写操作与敏感凭据/越界金额参数直接 `BLOCK`（`403 TOOL_POLICY_BLOCKED`）；需要人工确认的写操作返回 `REQUIRE_APPROVAL`。
+2. **`WAITING_APPROVAL` 持久化状态机与幂等写工具（V1.2-B，`V28` 迁移）**：
+   - 种子化内置幂等演示写工具 `payment_issue_ticket_create` 并新增 `demo_support_ticket`（`idempotency_key = task:{taskId}:step:{stepId}` 唯一约束）与 `approval_request` 表（部分唯一索引 `uk_approval_request_task_pending` + `resume_consumed_at` 单次消费约束）。
+   - 命中 `REQUIRE_APPROVAL` 时持久化 `ApprovalResumeCheckpoint`（分离任务剩余执行时间 `remainingExecutionMs` 与独立审批等待窗口 `expires_at`），挂起任务为 `WAITING_APPROVAL` 并立即释放执行线程；`CONTROLLED_SINGLE_HOST` 重启恢复完整保留 `WAITING_APPROVAL`；通过统一锁序（`agent_task -> approval_request`）保障 `approve / reject / cancel / expire` 四向竞态单赢家；写工具超时/中断映射 `OUTCOME_UNKNOWN` 且禁止自动重试。
+3. **前端审批工作流与审计展示（V1.2-C）**：
+   - 运行页（`/tasks/:taskId`）与多轮会话实时承接 `APPROVAL_REQUIRED` / `APPROVAL_RESOLVED` SSE 事件渲染审批卡片（脱敏参数、倒计时、防双击批准/拒绝、刷新恢复）；新增 `/approvals` 人工审批中心与顶部导航实时徽标；Agent 工具配置页区分 `只读` 与 `需人工确认（写操作）`；Trace 页展示 `策略审计` 与 `人工审批` 完整记录并保持 `COMPLETE` Episode。
+
+V1.2 独立验收入口：
+
+```bash
+bash scripts/v12a-tool-policy-acceptance.sh             # V1.2-A：PG18 副作用分级/ToolPolicy/硬校验优先/策略审计验收
+bash scripts/v12b-approval-acceptance.sh                # V1.2-B：PG18 四向竞态/幂等写工具/过期扫描 + 真实 JVM kill -9 重启保留验收
+bash scripts/v12c-browser-acceptance.sh                 # V1.2-C：受控浏览器 5 场景矩阵（批准/刷新/拒绝/取消/过期/JVM 重启）
+python3 scripts/evaluation-with-ide-env.py --target v12c --preflight-only
+python3 scripts/evaluation-with-ide-env.py --target v12c # V1.2-C：真实 glm-5.2 + DashScope + Qdrant + 真实浏览器 HITL 端到端验收
+```
+
+完整 5/5 门禁核对见 [V1.2 Release Gate](release-docs/V1.2_RELEASE_GATE.md) 与 [V1.2 发布说明](release-docs/V1.2_RELEASE_NOTES.md)。
+
 ## 仓库与交付
 
 `backend/` 为服务端，`frontend/` 为页面，`scripts/` 为独立验收入口，`V0.1-slice-docs/` 保存

@@ -42,6 +42,8 @@ describe('extractSnapshotTools', () => {
         mcpServerId: null,
         mcpServerCode: null,
         implementationVersion: '1.0.0',
+        sideEffectClass: 'READ_ONLY',
+        requiresConfirmation: false,
       },
       {
         toolId: '22',
@@ -51,6 +53,8 @@ describe('extractSnapshotTools', () => {
         mcpServerId: '7',
         mcpServerCode: 'search-server',
         implementationVersion: '2.1.0',
+        sideEffectClass: 'READ_ONLY',
+        requiresConfirmation: false,
       },
     ])
   })
@@ -69,6 +73,8 @@ describe('extractSnapshotTools', () => {
         mcpServerId: null,
         mcpServerCode: null,
         implementationVersion: null,
+        sideEffectClass: 'READ_ONLY',
+        requiresConfirmation: false,
       },
     ])
   })
@@ -103,6 +109,8 @@ describe('extractSnapshotTools', () => {
       'mcpServerCode',
       'mcpServerId',
       'name',
+      'requiresConfirmation',
+      'sideEffectClass',
       'toolCode',
       'toolId',
       'toolType',
@@ -132,6 +140,8 @@ describe('resolveToolSource', () => {
       mcpServerId: '7',
       mcpServerCode: 'search-server',
       implementationVersion: '2.1.0',
+      sideEffectClass: 'READ_ONLY',
+      requiresConfirmation: false,
     },
     {
       toolId: '11',
@@ -141,6 +151,8 @@ describe('resolveToolSource', () => {
       mcpServerId: null,
       mcpServerCode: null,
       implementationVersion: '1.0.0',
+      sideEffectClass: 'READ_ONLY',
+      requiresConfirmation: false,
     },
   ]
 

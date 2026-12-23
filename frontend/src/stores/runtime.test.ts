@@ -220,4 +220,59 @@ describe('task runtime recovery', () => {
     expect(runtime.state.task?.phase).toBe('GENERATING')
     expect(runtime.state.task?.cancelRequestedAt).toBe('2026-09-06T12:00:01Z')
   })
+
+  it('transitions to WAITING_APPROVAL on APPROVAL_REQUIRED, keeps SSE open, and settles after APPROVAL_RESOLVED', async () => {
+    const reqEvent = event('3', 'APPROVAL_REQUIRED', {
+      status: 'WAITING_APPROVAL',
+      approvalId: '88001',
+      stepId: '88002',
+      toolCode: 'payment_issue_ticket_create',
+      toolName: '支付异常工单创建',
+      sideEffectClass: 'IDEMPOTENT_WRITE',
+      argumentsSummary: { orderNo: 'order_1024' },
+      expiresAt: '2026-12-24T02:00:00Z',
+    })
+    const resEvent = event('4', 'APPROVAL_RESOLVED', {
+      approvalId: '88001',
+      stepId: '88002',
+      toolCode: 'payment_issue_ticket_create',
+      decision: 'APPROVED',
+      status: 'QUEUED',
+      comment: 'ok',
+    })
+    const doneEvent = event('5', 'TASK_COMPLETED', { status: 'COMPLETED', terminationReason: 'ANSWERED' })
+    const finalTask = { ...task('5', 'COMPLETED'), terminationReason: 'ANSWERED', finalAnswer: 'Created ticket', pendingApproval: null }
+    const finalTrace = trace([created, started, reqEvent, resEvent, doneEvent], finalTask)
+
+    let emitEvent!: (ev: TaskEvent) => void
+    const stream = vi.fn((options: StreamOptions) => {
+      options.onOpen()
+      emitEvent = options.onEvent
+      return new Promise<void>((resolve) => options.signal.addEventListener('abort', () => resolve(), { once: true }))
+    })
+    const getTrace = vi.fn()
+      .mockResolvedValueOnce(trace([created, started], task('2', 'RUNNING')))
+      .mockResolvedValue(finalTrace)
+    const runtime = make({ api: { getTrace, getTask: vi.fn().mockResolvedValue(finalTask), cancelTask: vi.fn() }, stream })
+
+    await runtime.open(ID)
+    expect(runtime.state.connection).toBe('connected')
+
+    emitEvent(reqEvent)
+    expect(runtime.state.task?.status).toBe('WAITING_APPROVAL')
+    expect(runtime.state.task?.phase).toBeNull()
+    expect(runtime.state.task?.pendingApproval?.approvalId).toBe('88001')
+    expect(runtime.state.task?.pendingApproval?.toolCode).toBe('payment_issue_ticket_create')
+    expect(runtime.state.settled).toBe(false)
+    expect(runtime.state.connection).toBe('connected')
+
+    emitEvent(resEvent)
+    expect(runtime.state.task?.status).toBe('QUEUED')
+    expect(runtime.state.task?.pendingApproval).toBeNull()
+
+    emitEvent(doneEvent)
+    await vi.waitFor(() => expect(runtime.state.settled).toBe(true))
+    expect(runtime.state.task?.status).toBe('COMPLETED')
+    expect(runtime.state.answer).toBe('Created ticket')
+  })
 })

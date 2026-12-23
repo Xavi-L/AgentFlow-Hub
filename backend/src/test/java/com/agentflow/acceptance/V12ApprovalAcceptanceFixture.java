@@ -19,8 +19,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -30,7 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * Production PostgreSQL 18, HTTP, JWT, ToolRuntime, ToolPolicy, Approval state machine,
  * TaskRunner, SSE, Trace, and Episode run unchanged; only LLM and vector edges are deterministic.
  */
-@Configuration
+@TestConfiguration
 public class V12ApprovalAcceptanceFixture {
     private static final String CHUNK_TEXT =
             "订单 order_1024 支付失败原因为 E_PAY_TIMEOUT（支付网关响应超时）。核实订单与支付日志后，可经人工审批创建支付异常工单。";

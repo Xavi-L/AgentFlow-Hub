@@ -40,6 +40,19 @@ export function validateEvent(raw: unknown, taskId: string): TaskEvent {
         if (typeof payload.reused !== 'boolean') throw new Error('Invalid reused flag')
         if (event.eventType === 'TOOL_FINISHED') requireText('status')
         break
+      case 'APPROVAL_REQUIRED':
+        if (payload.status !== 'WAITING_APPROVAL') throw new Error('Invalid approval required status')
+        resourceId(payload.approvalId); resourceId(payload.stepId)
+        requireText('toolCode'); requireText('toolName'); requireText('sideEffectClass'); requireText('expiresAt')
+        if (!object(payload.argumentsSummary)) throw new Error('Invalid argumentsSummary')
+        break
+      case 'APPROVAL_RESOLVED':
+        resourceId(payload.approvalId); resourceId(payload.stepId)
+        requireText('toolCode'); requireText('decision'); requireText('status')
+        if (payload.comment !== undefined && payload.comment !== null && typeof payload.comment !== 'string') {
+          throw new Error('Invalid approval comment')
+        }
+        break
       case 'FINAL_GENERATION_STARTED': requireCount('maxOutputTokens'); break
       default:
         if (payload.status !== TERMINAL_STATUS[event.eventType]) throw new Error('Invalid terminal status')

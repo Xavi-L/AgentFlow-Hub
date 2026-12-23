@@ -55,6 +55,7 @@ export interface ToolDefinition {
   inputSchema: unknown; outputSchema: unknown; timeoutMs: number; retryCount: number
   requiresConfirmation: boolean; permissionLevel: string; status: string
   mcpServerCode?: string | null; mcpServerName?: string | null; readonly?: boolean
+  sideEffectClass?: string
 }
 
 export function defaultAgentDraft(): AgentDraft {
@@ -169,7 +170,7 @@ export function toggleBindingId(selected: readonly string[], id: string, checked
 
 export const isSelectableTool = (tool: ToolDefinition): boolean => {
   if (tool.type === 'BUILTIN') {
-    return ['order_query', 'payment_log_query'].includes(tool.toolCode) && tool.status === 'ACTIVE'
+    return ['order_query', 'payment_log_query', 'payment_issue_ticket_create'].includes(tool.toolCode) && tool.status === 'ACTIVE'
   }
   if (tool.type === 'MCP') {
     return tool.status === 'ACTIVE' && tool.readonly === true
@@ -234,7 +235,8 @@ function tool(value: ToolDefinition): void {
     || typeof value.status !== 'string' || !(value.description === null || typeof value.description === 'string')
     || !(value.mcpServerCode === null || typeof value.mcpServerCode === 'string')
     || !(value.mcpServerName === null || typeof value.mcpServerName === 'string')
-    || (value.readonly !== undefined && typeof value.readonly !== 'boolean')) {
+    || (value.readonly !== undefined && typeof value.readonly !== 'boolean')
+    || (value.sideEffectClass !== undefined && typeof value.sideEffectClass !== 'string')) {
     throw new Error('Invalid tool')
   }
 }

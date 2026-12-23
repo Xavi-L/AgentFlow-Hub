@@ -86,7 +86,7 @@ test('page-created Agent saves independent configuration and bindings, then prod
   expect((await publicGet(page, `/agents/${id}`)).description).toBe('V46 real browser acceptance')
   await expect(knowledge).toContainText('READY')
   const tools = page.getByTestId('tool-bindings')
-  await expect(tools.getByRole('checkbox')).toHaveCount(2)
+  await expect(tools.getByRole('checkbox')).toHaveCount(3)
   await expect(tools.getByRole('checkbox', { name: 'report_generate', exact: true })).toHaveCount(0)
   await tools.getByRole('checkbox', { name: 'order_query', exact: true }).check()
   await tools.getByRole('button', { name: '保存工具绑定', exact: true }).click()

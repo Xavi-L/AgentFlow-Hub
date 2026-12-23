@@ -1,7 +1,16 @@
 import type { Task } from './lib/types'
 
 export const statuses: Record<string, string> = {
-  QUEUED: '等待执行', RUNNING: '执行中', COMPLETED: '已完成', FAILED: '执行失败', CANCELLED: '已取消', TIMED_OUT: '已超时',
+  QUEUED: '等待执行', RUNNING: '执行中', WAITING_APPROVAL: '等待人工确认', COMPLETED: '已完成', FAILED: '执行失败', CANCELLED: '已取消', TIMED_OUT: '已超时',
+}
+export const approvalStatuses: Record<string, string> = {
+  PENDING: '待审批', APPROVED: '已批准', REJECTED: '已拒绝', EXPIRED: '已过期', CANCELLED: '已取消',
+}
+export const policyDecisions: Record<string, string> = {
+  ALLOW: '允许执行', ALLOW_WITH_WARNING: '告警放行', BLOCK: '策略拦截', REQUIRE_APPROVAL: '需要人工审批',
+}
+export const sideEffectLabels: Record<string, string> = {
+  READ_ONLY: '只读', IDEMPOTENT_WRITE: '需人工确认（写操作）', NON_IDEMPOTENT_WRITE: '不可重试写操作（受限）',
 }
 export const phases: Record<string, string> = {
   PREPARING: '准备执行配置', RETRIEVING: '检索知识库', DECIDING: '判断下一步动作', EXECUTING_TOOL: '查询业务数据', GENERATING: '生成最终答案',
@@ -10,7 +19,7 @@ export const connections: Record<string, string> = {
   idle: '尚未连接', loading: '恢复历史记录', connecting: '正在连接', connected: '已连接', reconnecting: '正在重连', offline: '连接中断', stopped: '已停止连接', closed: '连接已结束',
 }
 export const eventNames: Record<string, string> = {
-  TASK_CREATED: '任务已创建', TASK_STARTED: '开始执行', PHASE_CHANGED: '阶段变化', RAG_FINISHED: '知识检索完成', DECISION_FINISHED: '决策完成', TOOL_STARTED: '工具开始执行', TOOL_FINISHED: '工具执行结束', FINAL_GENERATION_STARTED: '开始生成答案', ANSWER_CHUNK: '答案已持久化', TASK_COMPLETED: '任务完成', TASK_FAILED: '任务失败', TASK_CANCELLED: '任务已取消', TASK_TIMED_OUT: '任务超时',
+  TASK_CREATED: '任务已创建', TASK_STARTED: '开始执行', PHASE_CHANGED: '阶段变化', RAG_FINISHED: '知识检索完成', DECISION_FINISHED: '决策完成', TOOL_STARTED: '工具开始执行', TOOL_FINISHED: '工具执行结束', APPROVAL_REQUIRED: '等待人工审批', APPROVAL_RESOLVED: '审批已处理', FINAL_GENERATION_STARTED: '开始生成答案', ANSWER_CHUNK: '答案已持久化', TASK_COMPLETED: '任务完成', TASK_FAILED: '任务失败', TASK_CANCELLED: '任务已取消', TASK_TIMED_OUT: '任务超时',
 }
 export function timestamp(value: unknown) {
   if (typeof value !== 'string' || !value) return '—'
@@ -41,6 +50,13 @@ const modelFailures: Record<string, string> = {
   MCP_PROTOCOL_ERROR: '远端 MCP Server 返回了不符合协议规范的响应。',
   MCP_SERVER_UNREACHABLE: '无法连接到远端 MCP Server，请检查服务状态与网络边界。',
   TOOL_TIMEOUT: '工具调用超过安全超时上限，已中止执行。',
+  TOOL_POLICY_BLOCKED: '工具调用未通过 ToolPolicy 安全策略校验，已被阻断。',
+  TOOL_APPROVAL_REJECTED: '人工审批已拒绝该写工具调用，未执行任何写入操作。',
+  APPROVAL_NOT_FOUND: '审批单不存在或无权访问。',
+  APPROVAL_ALREADY_DECIDED: '该审批单已被处理，无法重复做出冲突决定。',
+  APPROVAL_EXPIRED: '该审批单已超过有效等待窗口并自动失效，任务已超时结束。',
+  TOOL_OUTCOME_UNKNOWN: '写工具执行超时或被中断，外部写入结果未知；平台已禁止自动重试，请先人工核实后再决定。',
+  OUTCOME_UNKNOWN: '写工具执行超时或被中断，外部写入结果未知；平台已禁止自动重试，请先人工核实后再决定。',
 }
 
 export const mcpSyncStatuses: Record<string, string> = {
