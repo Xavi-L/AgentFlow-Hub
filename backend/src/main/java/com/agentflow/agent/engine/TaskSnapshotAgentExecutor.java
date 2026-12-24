@@ -263,9 +263,26 @@ public final class TaskSnapshotAgentExecutor {
         state.recorder.recordRagRetrieval(ragRecord(state, step, result, elapsed(started), null));
         ObjectNode summary = mapper.createObjectNode().put("validHitCount", result.hits().size())
                 .put("candidateCount", result.candidateCount()).put("staleHitCount", result.staleHitCount());
+        if (result.retrievalMode() != null) {
+            summary.put("retrievalMode", result.retrievalMode());
+        }
+        if (result.vectorCandidateCount() != null) {
+            summary.put("vectorCandidateCount", result.vectorCandidateCount());
+        }
+        if (result.lexicalCandidateCount() != null) {
+            summary.put("lexicalCandidateCount", result.lexicalCandidateCount());
+        }
+        if (result.rerankApplied() != null) {
+            summary.put("rerankApplied", result.rerankApplied());
+        }
         state.recorder.completeStep(step, new StepSummary(summary));
         state.activeStep = null;
-        state.recorder.appendEvent(event(TaskEventType.RAG_FINISHED, summary.put("stepId", step.stepId())));
+        ObjectNode eventPayload = mapper.createObjectNode()
+                .put("stepId", step.stepId())
+                .put("validHitCount", result.hits().size())
+                .put("candidateCount", result.candidateCount())
+                .put("staleHitCount", result.staleHitCount());
+        state.recorder.appendEvent(event(TaskEventType.RAG_FINISHED, eventPayload));
         return result;
     }
 
@@ -281,7 +298,15 @@ public final class TaskSnapshotAgentExecutor {
                 result == null ? 0 : result.staleHitCount(), latency,
                 error == null ? TraceRecordStatus.SUCCESS : TraceRecordStatus.FAILED,
                 error == null ? null : error.code(), error == null ? null : error.getMessage(),
-                result == null ? List.of() : result.hits());
+                result == null ? List.of() : result.hits(),
+                result == null ? retrieval.effectiveRetrievalMode() : result.retrievalMode(),
+                result == null ? null : result.vectorCandidateCount(),
+                result == null ? null : result.lexicalCandidateCount(),
+                result == null ? Boolean.FALSE : result.rerankApplied(),
+                result == null ? null : result.rerankModel(),
+                result == null ? null : result.vectorLatencyMs(),
+                result == null ? null : result.lexicalLatencyMs(),
+                result == null ? null : result.rerankLatencyMs());
     }
 
     private <T> T callLlm(State state, List<LlmMessage> messages, int cap,
@@ -913,6 +938,8 @@ public final class TaskSnapshotAgentExecutor {
                             && !Set.of(AgentExecutionSettingsPolicy.STRICT_JSON,
                                     AgentExecutionSettingsPolicy.NATIVE_TOOL_CALL)
                                     .contains(settings.decisionProtocolMode()))
+                    || (settings.retrievalMode() != null
+                            && !com.agentflow.agent.rag.RetrievalMode.isValid(settings.retrievalMode()))
                     || !"agent-execution-policy-v1".equals(settings.policyVersion())) {
                 throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen execution settings are unsupported");
             }
@@ -930,10 +957,15 @@ public final class TaskSnapshotAgentExecutor {
             }
         }
         var retrieval = snapshot.retrieval();
+        boolean retrievalModeValid = retrieval.retrievalMode() == null
+                ? !retrieval.useRerank()
+                : com.agentflow.agent.rag.RetrievalMode.isValid(retrieval.retrievalMode())
+                        && (com.agentflow.agent.rag.RetrievalMode.HYBRID_RRF_RERANK.name()
+                                .equals(retrieval.retrievalMode()) == retrieval.useRerank());
         if (retrieval.topK() < 1 || retrieval.topK() > 100 || retrieval.similarityThreshold() == null
                 || retrieval.similarityThreshold().compareTo(java.math.BigDecimal.ONE.negate()) < 0
                 || retrieval.similarityThreshold().compareTo(java.math.BigDecimal.ONE) > 0
-                || retrieval.useRerank() || retrieval.knowledgeBases().stream().anyMatch(kb ->
+                || !retrievalModeValid || retrieval.knowledgeBases().stream().anyMatch(kb ->
                         kb.embeddingProfileCode() == null || kb.embeddingProfileCode().isBlank())) {
             throw new TaskExecutionAbort("AGENT_INVALID_SNAPSHOT", "Frozen retrieval configuration is unsupported");
         }
@@ -1037,6 +1069,11 @@ public final class TaskSnapshotAgentExecutor {
                 case PROVIDER_REJECTED -> new TaskExecutionAbort("AGENT_LLM_REJECTED", "Model service rejected the request");
                 default -> new TaskExecutionAbort(fallbackCode, fallbackMessage);
             };
+        }
+        if (ex instanceof com.agentflow.agent.rag.SnapshotRagException ragFailure) {
+            return new TaskExecutionAbort(ragFailure.errorCode(),
+                    ragFailure.getMessage() == null || ragFailure.getMessage().isBlank()
+                            ? fallbackMessage : ragFailure.getMessage());
         }
         if (ex instanceof com.agentflow.common.error.BusinessException business) {
             return new TaskExecutionAbort(business.getErrorCode().getCode(), "Task tool validation or execution failed");

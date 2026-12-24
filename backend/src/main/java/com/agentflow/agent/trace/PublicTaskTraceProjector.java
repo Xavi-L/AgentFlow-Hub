@@ -137,13 +137,13 @@ public class PublicTaskTraceProjector {
         if (snapshot.path("executionSettings").isObject()) {
             ObjectNode settings = pick(snapshot.path("executionSettings"), "policyVersion", "decisionMaxOutputTokens",
                     "finalMaxOutputTokens", "decisionResponseFormat", "thinkingMode", "modelCallTimeoutSeconds",
-                    "decisionProtocolMode");
+                    "decisionProtocolMode", "retrievalMode");
             settings.set("sources", pick(snapshot.path("executionSettings").path("sources"),
                     "decisionMaxOutputTokens", "finalMaxOutputTokens", "decisionResponseFormat", "thinkingMode",
-                    "modelCallTimeoutSeconds", "decisionProtocolMode"));
+                    "modelCallTimeoutSeconds", "decisionProtocolMode", "retrievalMode"));
             result.set("executionSettings", settings);
         }
-        ObjectNode retrieval = pick(snapshot.path("retrieval"), "topK", "similarityThreshold", "useRerank");
+        ObjectNode retrieval = pick(snapshot.path("retrieval"), "topK", "similarityThreshold", "useRerank", "retrievalMode");
         ArrayNode knowledgeBases = objectMapper.createArrayNode();
         for (JsonNode knowledgeBase : snapshot.path("retrieval").path("knowledgeBases")) {
             ObjectNode projected = pick(knowledgeBase, "knowledgeBaseId", "embeddingProfileCode", "chunkStrategyVersion");

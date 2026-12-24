@@ -2,14 +2,19 @@ package com.agentflow.agent.settings;
 
 import com.agentflow.agent.engine.TaskExecutionProperties;
 import com.agentflow.agent.model.AgentApp;
+import com.agentflow.agent.rag.RetrievalMode;
 import com.agentflow.common.error.BusinessException;
 import com.agentflow.common.error.ErrorCode;
 import com.agentflow.config.OpenAiChatProperties;
+import com.agentflow.infra.rerank.RerankGateway;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Resolves nullable overrides without mutating deployment defaults or another Agent. */
@@ -30,12 +35,25 @@ public class AgentExecutionSettingsPolicy {
     private final TaskExecutionProperties defaults;
     private final OpenAiChatProperties chat;
     private final AgentExecutionPolicyProperties policy;
+    private final RerankGateway rerankGateway;
 
     public AgentExecutionSettingsPolicy(TaskExecutionProperties defaults, OpenAiChatProperties chat,
             AgentExecutionPolicyProperties policy) {
+        this(defaults, chat, policy, (RerankGateway) null);
+    }
+
+    public AgentExecutionSettingsPolicy(TaskExecutionProperties defaults, OpenAiChatProperties chat,
+            AgentExecutionPolicyProperties policy, RerankGateway rerankGateway) {
         this.defaults = Objects.requireNonNull(defaults);
         this.chat = Objects.requireNonNull(chat);
         this.policy = Objects.requireNonNull(policy);
+        this.rerankGateway = rerankGateway;
+    }
+
+    @Autowired
+    public AgentExecutionSettingsPolicy(TaskExecutionProperties defaults, OpenAiChatProperties chat,
+            AgentExecutionPolicyProperties policy, ObjectProvider<RerankGateway> rerankGatewayProvider) {
+        this(defaults, chat, policy, rerankGatewayProvider == null ? null : rerankGatewayProvider.getIfAvailable());
     }
 
     /** Compatibility for manually constructed collaborators; Spring always injects configured beans. */
@@ -98,8 +116,17 @@ public class AgentExecutionSettingsPolicy {
             requireProtocolMode(protocolMode, options.capabilities());
             sources.put("decisionProtocolMode", "AGENT_OVERRIDE");
         }
+        String retrievalMode = agent.getRetrievalMode();
+        if (retrievalMode == null) {
+            retrievalMode = options.defaults().retrievalMode();
+            sources.put("retrievalMode", retrievalMode.equals(configuredRetrievalMode())
+                    ? "DEPLOYMENT_DEFAULT" : "DEPLOYMENT_DEFAULT_FALLBACK");
+        } else {
+            requireRetrievalMode(retrievalMode, options.capabilities());
+            sources.put("retrievalMode", "AGENT_OVERRIDE");
+        }
         return new ResolvedAgentExecutionSettings(POLICY_VERSION, decision, finalCap, format, thinking,
-                timeout, sources, protocolMode);
+                timeout, sources, protocolMode, retrievalMode);
     }
 
     public AgentExecutionOptionsResponse executionOptions(String modelName) {
@@ -108,10 +135,16 @@ public class AgentExecutionSettingsPolicy {
         }
         String model = modelName.trim();
         validateDeployment();
+        boolean rerankReady = rerankGateway != null && rerankGateway.isConfigured();
+        List<String> supportedRetrievalModes = rerankReady
+                ? List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name(),
+                        RetrievalMode.HYBRID_RRF_RERANK.name())
+                : List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name());
         var capabilities = new AgentExecutionOptionsResponse.Capabilities(
                 policy.getJsonObjectModels().contains(model), policy.getJsonSchemaModels().contains(model),
                 policy.getThinkingDisabledModels().contains(model),
-                policy.getNativeToolCallingModels().contains(model));
+                policy.getNativeToolCallingModels().contains(model),
+                supportedRetrievalModes);
         // Inherited transport options must pass the same model capabilities as explicit overrides.
         // Unsupported inherited modes use the legacy request shape; no speculative provider calls occur.
         String format = configuredFormat();
@@ -123,9 +156,14 @@ public class AgentExecutionSettingsPolicy {
         if (NATIVE_TOOL_CALL.equals(protocolMode) && !capabilities.nativeToolCalling()) {
             protocolMode = STRICT_JSON;
         }
+        String retrievalMode = configuredRetrievalMode();
+        if (!supportedRetrievalModes.contains(retrievalMode)) {
+            retrievalMode = RetrievalMode.HYBRID_RRF.name();
+        }
         return new AgentExecutionOptionsResponse(POLICY_VERSION, model,
                 new AgentExecutionOptionsResponse.Defaults(defaults.getDecisionMaxOutputTokens(),
-                        defaults.getFinalMaxOutputTokens(), format, thinking, defaultTimeoutSeconds(), protocolMode),
+                        defaults.getFinalMaxOutputTokens(), format, thinking, defaultTimeoutSeconds(),
+                        protocolMode, retrievalMode),
                 new AgentExecutionOptionsResponse.Limits(policy.getMaxOutputTokens(),
                         policy.getMaxModelCallTimeoutSeconds()), capabilities);
     }
@@ -154,6 +192,9 @@ public class AgentExecutionSettingsPolicy {
         if (!defaults.isDecisionProtocolModeValid()) {
             throw new IllegalStateException("Decision protocol mode default must be STRICT_JSON or NATIVE_TOOL_CALL");
         }
+        if (!defaults.isRetrievalModeValid()) {
+            throw new IllegalStateException("Retrieval mode default must be VECTOR_ONLY, HYBRID_RRF, or HYBRID_RRF_RERANK");
+        }
     }
 
     private int defaultTimeoutSeconds() {
@@ -174,6 +215,10 @@ public class AgentExecutionSettingsPolicy {
         return defaults.getDecisionProtocolMode() == null ? STRICT_JSON : defaults.getDecisionProtocolMode();
     }
 
+    private String configuredRetrievalMode() {
+        return defaults.getRetrievalMode() == null ? RetrievalMode.VECTOR_ONLY.name() : defaults.getRetrievalMode();
+    }
+
     private static void requireProtocolMode(String mode, AgentExecutionOptionsResponse.Capabilities capabilities) {
         if (!DECISION_PROTOCOL_MODES.contains(mode)) {
             throw new BusinessException(ErrorCode.DECISION_PROTOCOL_UNSUPPORTED,
@@ -182,6 +227,17 @@ public class AgentExecutionSettingsPolicy {
         if (NATIVE_TOOL_CALL.equals(mode) && !capabilities.nativeToolCalling()) {
             throw new BusinessException(ErrorCode.DECISION_PROTOCOL_UNSUPPORTED,
                     "decisionProtocolMode NATIVE_TOOL_CALL is not verified for the selected model");
+        }
+    }
+
+    private static void requireRetrievalMode(String mode, AgentExecutionOptionsResponse.Capabilities capabilities) {
+        if (!RetrievalMode.isValid(mode)) {
+            throw new BusinessException(ErrorCode.RETRIEVAL_MODE_UNSUPPORTED,
+                    "retrievalMode is unsupported");
+        }
+        if (!capabilities.supportedRetrievalModes().contains(mode)) {
+            throw new BusinessException(ErrorCode.RETRIEVAL_MODE_UNSUPPORTED,
+                    "retrievalMode " + mode + " is not enabled in the current deployment");
         }
     }
 

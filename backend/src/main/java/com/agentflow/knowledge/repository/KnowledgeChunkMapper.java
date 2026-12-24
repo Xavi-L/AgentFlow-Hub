@@ -1,6 +1,7 @@
 package com.agentflow.knowledge.repository;
 
 import com.agentflow.knowledge.model.KnowledgeChunk;
+import com.agentflow.knowledge.model.LexicalChunkCandidate;
 import com.agentflow.knowledge.vector.VectorSearchRequest.DocumentGeneration;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -194,5 +195,83 @@ public interface KnowledgeChunkMapper extends BaseMapper<KnowledgeChunk> {
             @Param("documents") List<DocumentGeneration> documents,
             @Param("chunkStrategyVersion") String chunkStrategyVersion,
             @Param("chunkIds") List<Long> chunkIds
+    );
+
+    /**
+     * V1.3-A snapshot-fenced PostgreSQL native lexical search (tsvector + pg_trgm + exact code match).
+     * Strictly enforces the exact same owner, ACTIVE/live KB & document, COMPLETED vectorization,
+     * chunk strategy, and frozen (document_id, vector_generation) fence as vector retrieval.
+     */
+    @Results({
+            @Result(property = "documentFileName", column = "document_file_name"),
+            @Result(property = "lexicalScore", column = "lexical_score")
+    })
+    @Select("""
+            <script>
+            SELECT kc.*,
+                   kd.file_name AS document_file_name,
+                   (
+                     <choose>
+                       <when test="orTsQuery != null and orTsQuery != ''">
+                         COALESCE(ts_rank_cd(to_tsvector('simple', kc.content), to_tsquery('simple', #{orTsQuery})), 0.0)
+                       </when>
+                       <otherwise>0.0</otherwise>
+                     </choose>
+                     + COALESCE(GREATEST(similarity(kc.content, #{trgmQuery}), word_similarity(#{trgmQuery}, kc.content)), 0.0)
+                     <if test="exactLikePatterns != null and !exactLikePatterns.isEmpty()">
+                       <foreach collection="exactLikePatterns" item="pattern">
+                         + CASE WHEN kc.content ILIKE #{pattern} ESCAPE '\\' THEN 1.0 ELSE 0.0 END
+                       </foreach>
+                     </if>
+                   )::double precision AS lexical_score
+            FROM knowledge_chunk kc
+            JOIN knowledge_document kd
+              ON kd.id = kc.document_id
+             AND kd.knowledge_base_id = kc.knowledge_base_id
+             AND kd.user_id = kc.user_id
+            JOIN knowledge_base kb
+              ON kb.id = kd.knowledge_base_id
+             AND kb.user_id = kd.user_id
+            WHERE kc.user_id = #{userId}
+              AND kc.knowledge_base_id = #{knowledgeBaseId}
+              AND kb.status = 'ACTIVE'
+              AND kb.deleted_at IS NULL
+              AND kd.parse_status = 'COMPLETED'
+              AND kd.deleted_at IS NULL
+              AND kc.vectorization_status = 'COMPLETED'
+              AND kc.vector_generation = kd.vector_generation
+              AND kc.chunk_strategy_version = #{chunkStrategyVersion}
+              AND kc.content_hash IS NOT NULL
+              AND kc.vector_id IS NOT NULL
+              AND
+              <foreach collection="documents" item="document" open="(" separator=" OR " close=")">
+                (kc.document_id = #{document.documentId}
+                 AND kc.vector_generation = #{document.vectorGeneration})
+              </foreach>
+              AND (
+                <if test="orTsQuery != null and orTsQuery != ''">
+                  to_tsvector('simple', kc.content) @@ to_tsquery('simple', #{orTsQuery}) OR
+                </if>
+                <if test="exactLikePatterns != null and !exactLikePatterns.isEmpty()">
+                  <foreach collection="exactLikePatterns" item="pattern">
+                    kc.content ILIKE #{pattern} ESCAPE '\\' OR
+                  </foreach>
+                </if>
+                similarity(kc.content, #{trgmQuery}) &gt;= 0.12
+                OR word_similarity(#{trgmQuery}, kc.content) &gt;= 0.25
+              )
+            ORDER BY lexical_score DESC, kc.knowledge_base_id ASC, kc.id ASC
+            LIMIT #{limit}
+            </script>
+            """)
+    List<LexicalChunkCandidate> searchSnapshotLexicalChunks(
+            @Param("userId") long userId,
+            @Param("knowledgeBaseId") long knowledgeBaseId,
+            @Param("documents") List<DocumentGeneration> documents,
+            @Param("chunkStrategyVersion") String chunkStrategyVersion,
+            @Param("orTsQuery") String orTsQuery,
+            @Param("trgmQuery") String trgmQuery,
+            @Param("exactLikePatterns") List<String> exactLikePatterns,
+            @Param("limit") int limit
     );
 }

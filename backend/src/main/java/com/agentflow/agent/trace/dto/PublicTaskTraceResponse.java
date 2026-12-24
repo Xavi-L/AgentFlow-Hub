@@ -125,8 +125,38 @@ public record PublicTaskTraceResponse(
             String errorCode,
             String errorMessage,
             OffsetDateTime createdAt,
-            List<RagHit> hits
+            List<RagHit> hits,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String retrievalMode,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer vectorCandidateCount,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer lexicalCandidateCount,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean rerankApplied,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String rerankModel,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long vectorLatencyMs,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long lexicalLatencyMs,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long rerankLatencyMs
     ) {
+        public RagRetrieval(
+                String id,
+                String query,
+                String embeddingProfileCode,
+                JsonNode corpusSnapshot,
+                int topK,
+                BigDecimal similarityThreshold,
+                int candidateCount,
+                int validHitCount,
+                int staleHitCount,
+                long latencyMs,
+                String status,
+                String errorCode,
+                String errorMessage,
+                OffsetDateTime createdAt,
+                List<RagHit> hits
+        ) {
+            this(id, query, embeddingProfileCode, corpusSnapshot, topK, similarityThreshold,
+                    candidateCount, validHitCount, staleHitCount, latencyMs, status, errorCode,
+                    errorMessage, createdAt, hits, null, null, null, null, null, null, null, null);
+        }
+
         public RagRetrieval {
             corpusSnapshot = copyJson(corpusSnapshot, "corpusSnapshot");
             hits = copy(hits, "hits");

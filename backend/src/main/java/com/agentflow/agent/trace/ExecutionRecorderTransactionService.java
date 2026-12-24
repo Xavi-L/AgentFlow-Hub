@@ -160,6 +160,7 @@ public class ExecutionRecorderTransactionService {
         requireBoundedText(input.embeddingProfileCode(), 128, "embeddingProfileCode");
         requireOptionalBoundedText(input.errorCode(), MAX_ERROR_CODE_LENGTH, "errorCode");
         requireOptionalBoundedText(input.errorMessage(), MAX_ERROR_MESSAGE_LENGTH, "errorMessage");
+        requireOptionalBoundedText(input.rerankModel(), 128, "rerankModel");
 
         OffsetDateTime createdAt = now();
         RagRetrievalLogRecord retrieval = new RagRetrievalLogRecord();
@@ -181,6 +182,14 @@ public class ExecutionRecorderTransactionService {
         retrieval.setErrorCode(input.errorCode());
         retrieval.setErrorMessage(safeErrorMessage(input.errorMessage(), "RAG error message"));
         retrieval.setCreatedAt(createdAt);
+        retrieval.setRetrievalMode(input.retrievalMode());
+        retrieval.setVectorCandidateCount(input.vectorCandidateCount());
+        retrieval.setLexicalCandidateCount(input.lexicalCandidateCount());
+        retrieval.setRerankApplied(input.rerankApplied());
+        retrieval.setRerankModel(input.rerankModel());
+        retrieval.setVectorLatencyMs(input.vectorLatencyMs());
+        retrieval.setLexicalLatencyMs(input.lexicalLatencyMs());
+        retrieval.setRerankLatencyMs(input.rerankLatencyMs());
         if (ragRetrievalMapper.insertRetrieval(retrieval) != 1) {
             throw new IllegalStateException("Expected exactly one RAG retrieval log to be inserted");
         }

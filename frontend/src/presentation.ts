@@ -12,6 +12,11 @@ export const policyDecisions: Record<string, string> = {
 export const sideEffectLabels: Record<string, string> = {
   READ_ONLY: '只读', IDEMPOTENT_WRITE: '需人工确认（写操作）', NON_IDEMPOTENT_WRITE: '不可重试写操作（受限）',
 }
+export const retrievalModeLabels: Record<string, string> = {
+  VECTOR_ONLY: '仅向量 (VECTOR_ONLY)',
+  HYBRID_RRF: 'Hybrid RRF (HYBRID_RRF)',
+  HYBRID_RRF_RERANK: 'Hybrid + Rerank (HYBRID_RRF_RERANK)',
+}
 export const phases: Record<string, string> = {
   PREPARING: '准备执行配置', RETRIEVING: '检索知识库', DECIDING: '判断下一步动作', EXECUTING_TOOL: '查询业务数据', GENERATING: '生成最终答案',
 }
@@ -38,6 +43,9 @@ const modelFailures: Record<string, string> = {
   AGENT_LLM_REJECTED: '模型服务拒绝了请求。请检查模型名称、输出格式和思考策略是否受支持，并查看 Trace 中的诊断。',
   AGENT_INVALID_DECISION: '模型返回的决策不符合要求。请检查决策输出格式与模型兼容性，并查看 Trace 中的响应。',
   DECISION_PROTOCOL_UNSUPPORTED: '当前所选模型未开放或不支持该决策协议模式，请切换回严格 JSON 或继承部署默认。',
+  RETRIEVAL_MODE_UNSUPPORTED: '当前部署不支持所选 RAG 检索模式（例如未启用 Rerank 提供方），请切换为仅向量或 Hybrid RRF。',
+  RERANK_PROVIDER_FAILED: 'Rerank 服务重排失败或响应异常，请检查 Rerank 提供方配置与状态。',
+  LLM_STREAM_INTERRUPTED: '模型流式生成中途中断，未认证草稿已丢弃，请重试任务。',
   CONVERSATION_NOT_FOUND: '会话不存在或无权访问。',
   CONVERSATION_ARCHIVED: '该会话已归档，无法继续提交新轮次。',
   CONVERSATION_TASK_IN_PROGRESS: '当前会话已有任务正在执行，请等待本轮结束后再提交下一轮。',

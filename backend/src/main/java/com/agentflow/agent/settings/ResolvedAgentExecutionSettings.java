@@ -1,5 +1,6 @@
 package com.agentflow.agent.settings;
 
+import com.agentflow.agent.rag.RetrievalMode;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
 import java.util.Objects;
@@ -13,9 +14,10 @@ public record ResolvedAgentExecutionSettings(
         String thinkingMode,
         int modelCallTimeoutSeconds,
         Map<String, String> sources,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String decisionProtocolMode
+        @JsonInclude(JsonInclude.Include.NON_NULL) String decisionProtocolMode,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String retrievalMode
 ) {
-    /** Historical v2 snapshots before V1.1-A had no decisionProtocolMode field. */
+    /** Historical v2 snapshots before V1.1-A had no decisionProtocolMode or retrievalMode fields. */
     public ResolvedAgentExecutionSettings(
             String policyVersion,
             int decisionMaxOutputTokens,
@@ -26,7 +28,23 @@ public record ResolvedAgentExecutionSettings(
             Map<String, String> sources
     ) {
         this(policyVersion, decisionMaxOutputTokens, finalMaxOutputTokens,
-                decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, sources, null);
+                decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, sources, null, null);
+    }
+
+    /** Backward-compatible V1.1/V1.2 constructor before retrievalMode existed. */
+    public ResolvedAgentExecutionSettings(
+            String policyVersion,
+            int decisionMaxOutputTokens,
+            int finalMaxOutputTokens,
+            String decisionResponseFormat,
+            String thinkingMode,
+            int modelCallTimeoutSeconds,
+            Map<String, String> sources,
+            String decisionProtocolMode
+    ) {
+        this(policyVersion, decisionMaxOutputTokens, finalMaxOutputTokens,
+                decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, sources,
+                decisionProtocolMode, null);
     }
 
     public ResolvedAgentExecutionSettings {
@@ -40,5 +58,11 @@ public record ResolvedAgentExecutionSettings(
         return decisionProtocolMode == null || decisionProtocolMode.isBlank()
                 ? AgentExecutionSettingsPolicy.STRICT_JSON
                 : decisionProtocolMode;
+    }
+
+    public String effectiveRetrievalMode() {
+        return retrievalMode == null || retrievalMode.isBlank()
+                ? RetrievalMode.VECTOR_ONLY.name()
+                : retrievalMode;
     }
 }

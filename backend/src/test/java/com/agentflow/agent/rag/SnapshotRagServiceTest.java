@@ -272,6 +272,150 @@ class SnapshotRagServiceTest {
         verifyNoInteractions(chunks);
     }
 
+    @Test
+    void hybridRrfRecallsExactErrorCodeLexicalOnlyAndFusesDeterministicallyWithK60() {
+        KnowledgeChunk vectorOnlyChunk = chunk(401, 301, 7, "General payment guidance without error code.");
+        KnowledgeChunk sharedChunk = chunk(402, 301, 7, "E_PAY_TIMEOUT happens when gateway exceeds 3000ms.");
+        KnowledgeChunk lexicalOnlyChunk = chunk(403, 301, 7, "Exact rule for E_PAY_TIMEOUT channel reconciliation.");
+
+        when(vectors.search(any())).thenReturn(List.of(
+                new VectorSearchHit(vectorOnlyChunk.getVectorId(), 401, 0.90, vectorOnlyChunk.getContentHash()),
+                new VectorSearchHit(sharedChunk.getVectorId(), 402, 0.70, sharedChunk.getContentHash())
+        ));
+        when(chunks.selectSnapshotRetrievableChunks(anyLong(), anyLong(), anyList(), anyString(), anyList()))
+                .thenReturn(List.of(vectorOnlyChunk, sharedChunk));
+
+        var lex1 = lexicalCandidate(lexicalOnlyChunk, 2.4);
+        var lex2 = lexicalCandidate(sharedChunk, 1.9);
+        var staleLexical = lexicalCandidate(chunk(404, 301, 8, "newer generation must be rejected"), 5.0);
+        when(chunks.searchSnapshotLexicalChunks(anyLong(), anyLong(), anyList(), anyString(),
+                anyString(), anyString(), anyList(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(lex1, lex2, staleLexical));
+
+        RetrievalSnapshot hybridSnapshot = new RetrievalSnapshot(
+                corpus().knowledgeBases(), 5, new BigDecimal("0.2"), false, RetrievalMode.HYBRID_RRF.name());
+        SnapshotRagResult result = service.retrieve(request(hybridSnapshot, "如何排查 E_PAY_TIMEOUT 超时？"), () -> { });
+
+        assertThat(result.retrievalMode()).isEqualTo("HYBRID_RRF");
+        assertThat(result.vectorCandidateCount()).isEqualTo(2);
+        assertThat(result.lexicalCandidateCount()).isEqualTo(3);
+        assertThat(result.candidateCount()).isEqualTo(5);
+        assertThat(result.staleHitCount()).isEqualTo(1);
+        assertThat(result.rerankApplied()).isFalse();
+        assertThat(result.rerankModel()).isNull();
+
+        // sharedChunk appears in both channels: RRF = 1/62 + 1/62 = 2/62 > 1/61 (single-channel rank 1).
+        assertThat(result.hits()).extracting(RagRetrievalHitRecord::chunkIdSnapshot)
+                .containsExactly(402L, 401L, 403L);
+
+        RagRetrievalHitRecord first = result.hits().get(0);
+        assertThat(first.metadataSnapshot().path("vectorRank").asInt()).isEqualTo(2);
+        assertThat(first.metadataSnapshot().path("lexicalRank").asInt()).isEqualTo(2);
+        assertThat(first.metadataSnapshot().has("rrfScore")).isTrue();
+        assertThat(first.metadataSnapshot().has("rerankScore")).isFalse();
+
+        RagRetrievalHitRecord lexicalOnlyHit = result.hits().get(2);
+        assertThat(lexicalOnlyHit.metadataSnapshot().get("vectorRank").isNull()).isTrue();
+        assertThat(lexicalOnlyHit.metadataSnapshot().path("lexicalRank").asInt()).isEqualTo(1);
+        assertThat(lexicalOnlyHit.metadataSnapshot().has("rerankScore")).isFalse();
+    }
+
+    @Test
+    void hybridRrfRerankAppliesCrossEncoderOrderingAndPreservesRawStageScores() {
+        var rerankGateway = mock(com.agentflow.infra.rerank.RerankGateway.class);
+        when(rerankGateway.isConfigured()).thenReturn(true);
+        when(rerankGateway.modelName()).thenReturn("bge-reranker-v2-m3");
+        when(rerankGateway.rerank(any())).thenReturn(new com.agentflow.infra.rerank.RerankResult(
+                List.of(
+                        new com.agentflow.infra.rerank.RerankScoredItem(1, 0.96),
+                        new com.agentflow.infra.rerank.RerankScoredItem(0, 0.42)
+                ),
+                "bge-reranker-v2-m3",
+                14L
+        ));
+        var hybridService = new SnapshotRagService(chunks, embeddings, vectors, rerankGateway, 20, 20);
+
+        KnowledgeChunk c1 = chunk(401, 301, 7, "First fused chunk");
+        KnowledgeChunk c2 = chunk(402, 301, 7, "Exact answer for E_CHANNEL_429");
+        when(vectors.search(any())).thenReturn(List.of(
+                new VectorSearchHit(c1.getVectorId(), 401, 0.88, c1.getContentHash()),
+                new VectorSearchHit(c2.getVectorId(), 402, 0.65, c2.getContentHash())
+        ));
+        when(chunks.selectSnapshotRetrievableChunks(anyLong(), anyLong(), anyList(), anyString(), anyList()))
+                .thenReturn(List.of(c1, c2));
+        when(chunks.searchSnapshotLexicalChunks(anyLong(), anyLong(), anyList(), anyString(),
+                anyString(), anyString(), anyList(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(lexicalCandidate(c2, 1.5)));
+
+        RetrievalSnapshot rerankSnapshot = new RetrievalSnapshot(
+                corpus().knowledgeBases(), 5, new BigDecimal("0.2"), true, RetrievalMode.HYBRID_RRF_RERANK.name());
+        SnapshotRagResult result = hybridService.retrieve(request(rerankSnapshot, "E_CHANNEL_429"), () -> { });
+
+        assertThat(result.retrievalMode()).isEqualTo("HYBRID_RRF_RERANK");
+        assertThat(result.rerankApplied()).isTrue();
+        assertThat(result.rerankModel()).isEqualTo("bge-reranker-v2-m3");
+        assertThat(result.rerankLatencyMs()).isEqualTo(14L);
+        // Fused order was [c2 (both channels), c1 (vector only)]; rerank picked index 1 (c1) at 0.96 first!
+        assertThat(result.hits()).extracting(RagRetrievalHitRecord::chunkIdSnapshot).containsExactly(401L, 402L);
+        assertThat(result.hits().get(0).metadataSnapshot().path("rerankScore").asDouble()).isEqualTo(0.96);
+        assertThat(result.hits().get(0).score()).isEqualByComparingTo("0.96");
+    }
+
+    @Test
+    void hybridRrfRerankFailsClosedWhenUnconfiguredOrProviderFails() {
+        RetrievalSnapshot rerankSnapshot = new RetrievalSnapshot(
+                corpus().knowledgeBases(), 5, new BigDecimal("0.2"), true, RetrievalMode.HYBRID_RRF_RERANK.name());
+
+        assertThatThrownBy(() -> service.retrieve(request(rerankSnapshot), () -> { }))
+                .isInstanceOfSatisfying(SnapshotRagException.class, ex ->
+                        assertThat(ex.errorCode()).isEqualTo("RETRIEVAL_MODE_UNSUPPORTED"));
+
+        var failingRerank = mock(com.agentflow.infra.rerank.RerankGateway.class);
+        when(failingRerank.isConfigured()).thenReturn(true);
+        when(failingRerank.rerank(any()))
+                .thenThrow(new com.agentflow.infra.rerank.RerankGatewayException("Rerank provider request failed"));
+        var failingService = new SnapshotRagService(chunks, embeddings, vectors, failingRerank, 20, 20);
+        KnowledgeChunk c1 = chunk(401, 301, 7, "Chunk");
+        when(vectors.search(any())).thenReturn(List.of(hit(c1)));
+        when(chunks.selectSnapshotRetrievableChunks(anyLong(), anyLong(), anyList(), anyString(), anyList()))
+                .thenReturn(List.of(c1));
+        when(chunks.searchSnapshotLexicalChunks(anyLong(), anyLong(), anyList(), anyString(),
+                anyString(), anyString(), anyList(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> failingService.retrieve(request(rerankSnapshot), () -> { }))
+                .isInstanceOfSatisfying(SnapshotRagException.class, ex ->
+                        assertThat(ex.errorCode()).isEqualTo("RERANK_PROVIDER_FAILED"));
+    }
+
+    private static com.agentflow.knowledge.model.LexicalChunkCandidate lexicalCandidate(
+            KnowledgeChunk base, double score) {
+        var candidate = new com.agentflow.knowledge.model.LexicalChunkCandidate();
+        candidate.setId(base.getId());
+        candidate.setUserId(base.getUserId());
+        candidate.setKnowledgeBaseId(base.getKnowledgeBaseId());
+        candidate.setDocumentId(base.getDocumentId());
+        candidate.setVectorGeneration(base.getVectorGeneration());
+        candidate.setChunkIndex(base.getChunkIndex());
+        candidate.setChunkStrategyVersion(base.getChunkStrategyVersion());
+        candidate.setVectorizationStatus(base.getVectorizationStatus());
+        candidate.setContent(base.getContent());
+        candidate.setDocumentFileName(base.getDocumentFileName());
+        candidate.setContentHash(base.getContentHash());
+        candidate.setVectorId(base.getVectorId());
+        candidate.setLexicalScore(score);
+        return candidate;
+    }
+
+    private static TaskExecutionRequest request(RetrievalSnapshot retrieval, String userInput) {
+        AgentTaskExecutionSnapshot snapshot = new AgentTaskExecutionSnapshot("agent-task-snapshot-v1",
+                new AgentSnapshot("201", "frozen prompt", "ACTIVE", 6, 4, 8000, 120),
+                new RuntimeSnapshot("agent-decision-json-v2", "agent-runtime-rules-v2", "test"),
+                new ChatModelSnapshot("model", "openai-compatible", "model", BigDecimal.ZERO,
+                        BigDecimal.ONE, 32768, true), retrieval, List.of());
+        return new TaskExecutionRequest(1, 101, 201, userInput, snapshot, Instant.now().plusSeconds(120), () -> false);
+    }
+
     private static RetrievalSnapshot corpus() {
         return new RetrievalSnapshot(List.of(new KnowledgeBaseSnapshot("201",
                 AgentTaskSnapshotResolver.EMBEDDING_PROFILE_CODE, AgentTaskSnapshotResolver.CHUNK_STRATEGY_VERSION,

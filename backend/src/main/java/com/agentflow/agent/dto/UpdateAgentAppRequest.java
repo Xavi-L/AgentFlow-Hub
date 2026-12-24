@@ -31,14 +31,15 @@ public record UpdateAgentAppRequest(
         String decisionResponseFormat,
         String thinkingMode,
         Integer modelCallTimeoutSeconds,
-        String decisionProtocolMode
+        String decisionProtocolMode,
+        String retrievalMode
 ) {
     /** Source compatibility for callers that inherit all advanced settings. */
     public UpdateAgentAppRequest(Set<String> presentFields, String name, String description, String systemPrompt, String modelProvider, String modelName,
             BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
             Integer maxTokens, Integer timeoutSeconds) {
         this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
-                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null, null);
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null, null, null);
     }
 
     /** Source compatibility for V51 callers before decisionProtocolMode existed. */
@@ -49,7 +50,19 @@ public record UpdateAgentAppRequest(
             Integer modelCallTimeoutSeconds) {
         this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
                 maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
-                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null);
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null, null);
+    }
+
+    /** Source compatibility for V1.1/V1.2 callers before retrievalMode existed. */
+    public UpdateAgentAppRequest(Set<String> presentFields, String name, String description, String systemPrompt, String modelProvider, String modelName,
+            BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
+            Integer maxTokens, Integer timeoutSeconds, Integer decisionMaxOutputTokens,
+            Integer finalMaxOutputTokens, String decisionResponseFormat, String thinkingMode,
+            Integer modelCallTimeoutSeconds, String decisionProtocolMode) {
+        this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
+                decisionProtocolMode, null);
     }
 
     static final Set<String> CONFIG_FIELDS = Set.of(
@@ -69,7 +82,8 @@ public record UpdateAgentAppRequest(
             "decisionResponseFormat",
             "thinkingMode",
             "modelCallTimeoutSeconds",
-            "decisionProtocolMode"
+            "decisionProtocolMode",
+            "retrievalMode"
     );
 
     public UpdateAgentAppRequest {
@@ -133,4 +147,5 @@ public record UpdateAgentAppRequest(
     public boolean thinkingModePresent() { return presentFields.contains("thinkingMode"); }
     public boolean modelCallTimeoutSecondsPresent() { return presentFields.contains("modelCallTimeoutSeconds"); }
     public boolean decisionProtocolModePresent() { return presentFields.contains("decisionProtocolMode"); }
+    public boolean retrievalModePresent() { return presentFields.contains("retrievalMode"); }
 }

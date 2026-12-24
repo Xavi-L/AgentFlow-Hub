@@ -128,6 +128,9 @@ export interface TraceRagRetrieval {
   similarityThreshold: number; candidateCount: number; validHitCount: number; staleHitCount: number
   latencyMs: number | Decimal; status: string; errorCode: string | null; errorMessage: string | null
   createdAt: string; hits: TraceRagHit[]
+  retrievalMode?: string | null; vectorCandidateCount?: number | null; lexicalCandidateCount?: number | null
+  rerankApplied?: boolean | null; rerankModel?: string | null
+  vectorLatencyMs?: number | Decimal | null; lexicalLatencyMs?: number | Decimal | null; rerankLatencyMs?: number | Decimal | null
 }
 export interface TraceToolCall {
   id: Decimal; toolId: Decimal; toolCode: string; toolName: string; arguments: Json; result: Json

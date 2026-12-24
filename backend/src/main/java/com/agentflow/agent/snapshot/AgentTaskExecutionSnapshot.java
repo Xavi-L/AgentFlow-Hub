@@ -85,10 +85,27 @@ public record AgentTaskExecutionSnapshot(
             List<KnowledgeBaseSnapshot> knowledgeBases,
             int topK,
             BigDecimal similarityThreshold,
-            boolean useRerank
+            boolean useRerank,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String retrievalMode
     ) {
+        /** Historical snapshots before V1.3-A had no retrievalMode field and default to VECTOR_ONLY. */
+        public RetrievalSnapshot(
+                List<KnowledgeBaseSnapshot> knowledgeBases,
+                int topK,
+                BigDecimal similarityThreshold,
+                boolean useRerank
+        ) {
+            this(knowledgeBases, topK, similarityThreshold, useRerank, null);
+        }
+
         public RetrievalSnapshot {
             knowledgeBases = List.copyOf(knowledgeBases);
+        }
+
+        public String effectiveRetrievalMode() {
+            return retrievalMode == null || retrievalMode.isBlank()
+                    ? com.agentflow.agent.rag.RetrievalMode.VECTOR_ONLY.name()
+                    : retrievalMode;
         }
     }
 

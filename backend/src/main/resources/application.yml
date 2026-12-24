@@ -107,6 +107,8 @@ agentflow:
       provider-thinking-disabled: ${AGENTFLOW_TASK_PROVIDER_THINKING_DISABLED:false}
       # Default decision protocol mode (STRICT_JSON or NATIVE_TOOL_CALL).
       decision-protocol-mode: ${AGENTFLOW_TASK_DECISION_PROTOCOL_MODE:STRICT_JSON}
+      # V1.3-A default retrieval mode (VECTOR_ONLY, HYBRID_RRF, or HYBRID_RRF_RERANK).
+      retrieval-mode: ${AGENTFLOW_TASK_RETRIEVAL_MODE:VECTOR_ONLY}
       # Inherited final output cap (1..16384); empty uses the task's frozen final reserve.
       final-max-output-tokens: ${AGENTFLOW_TASK_FINAL_MAX_OUTPUT_TOKENS:}
       # V1.1-B deterministic sliding-window bounds for multi-turn conversation history.
@@ -117,6 +119,17 @@ agentflow:
       default-ttl-seconds: ${AGENTFLOW_TASK_APPROVAL_TTL_SECONDS:900}
       expiration-sweep-interval-ms: ${AGENTFLOW_TASK_APPROVAL_SWEEP_INTERVAL_MS:5000}
       expiration-sweep-batch-size: 50
+  rag:
+    # V1.3-A bounded RRF fusion pool size and optional external cross-encoder reranker.
+    rrf-top-m: ${AGENTFLOW_RAG_RRF_TOP_M:20}
+    rerank:
+      enabled: ${AGENTFLOW_RAG_RERANK_ENABLED:false}
+      base-url: ${AGENTFLOW_RAG_RERANK_BASE_URL:}
+      api-key: ${AGENTFLOW_RAG_RERANK_API_KEY:}
+      model: ${AGENTFLOW_RAG_RERANK_MODEL:}
+      path: ${AGENTFLOW_RAG_RERANK_PATH:/rerank}
+      timeout: ${AGENTFLOW_RAG_RERANK_TIMEOUT:PT10S}
+      max-candidates: ${AGENTFLOW_RAG_RERANK_MAX_CANDIDATES:20}
   document:
     storage:
       # Keep runtime uploads outside this Git workspace. Override with

@@ -1,6 +1,8 @@
 package com.agentflow.agent.settings;
 
+import com.agentflow.agent.rag.RetrievalMode;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
 
 /** Public, credential-free configuration defaults and capabilities for one selected model. */
 public record AgentExecutionOptionsResponse(
@@ -16,7 +18,8 @@ public record AgentExecutionOptionsResponse(
             String decisionResponseFormat,
             String thinkingMode,
             int modelCallTimeoutSeconds,
-            String decisionProtocolMode
+            String decisionProtocolMode,
+            String retrievalMode
     ) {
         public Defaults(
                 int decisionMaxOutputTokens,
@@ -26,7 +29,21 @@ public record AgentExecutionOptionsResponse(
                 int modelCallTimeoutSeconds
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
-                    thinkingMode, modelCallTimeoutSeconds, AgentExecutionSettingsPolicy.STRICT_JSON);
+                    thinkingMode, modelCallTimeoutSeconds, AgentExecutionSettingsPolicy.STRICT_JSON,
+                    RetrievalMode.VECTOR_ONLY.name());
+        }
+
+        public Defaults(
+                int decisionMaxOutputTokens,
+                Integer finalMaxOutputTokens,
+                String decisionResponseFormat,
+                String thinkingMode,
+                int modelCallTimeoutSeconds,
+                String decisionProtocolMode
+        ) {
+            this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
+                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode,
+                    RetrievalMode.VECTOR_ONLY.name());
         }
     }
 
@@ -36,10 +53,28 @@ public record AgentExecutionOptionsResponse(
             boolean jsonObject,
             boolean jsonSchema,
             boolean disableThinking,
-            boolean nativeToolCalling
+            boolean nativeToolCalling,
+            List<String> supportedRetrievalModes
     ) {
+        public Capabilities {
+            supportedRetrievalModes = supportedRetrievalModes == null
+                    ? List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name())
+                    : List.copyOf(supportedRetrievalModes);
+        }
+
         public Capabilities(boolean jsonObject, boolean jsonSchema, boolean disableThinking) {
-            this(jsonObject, jsonSchema, disableThinking, false);
+            this(jsonObject, jsonSchema, disableThinking, false,
+                    List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name()));
+        }
+
+        public Capabilities(
+                boolean jsonObject,
+                boolean jsonSchema,
+                boolean disableThinking,
+                boolean nativeToolCalling
+        ) {
+            this(jsonObject, jsonSchema, disableThinking, nativeToolCalling,
+                    List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name()));
         }
     }
 }

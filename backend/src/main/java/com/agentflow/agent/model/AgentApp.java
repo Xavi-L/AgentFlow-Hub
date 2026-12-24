@@ -70,6 +70,9 @@ public class AgentApp {
     @TableField("decision_protocol_mode")
     private String decisionProtocolMode;
 
+    @TableField("retrieval_mode")
+    private String retrievalMode;
+
     private String status;
 
     /** Internal extension data. V30 never accepts or returns this field. */
@@ -211,6 +214,10 @@ public class AgentApp {
     public String getDecisionProtocolMode() { return decisionProtocolMode; }
 
     public void setDecisionProtocolMode(String value) { decisionProtocolMode = value; }
+
+    public String getRetrievalMode() { return retrievalMode; }
+
+    public void setRetrievalMode(String value) { retrievalMode = value; }
 
     public String getStatus() {
         return status;

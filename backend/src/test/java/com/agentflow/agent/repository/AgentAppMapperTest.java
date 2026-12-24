@@ -91,6 +91,7 @@ class AgentAppMapperTest {
                 "thinking_mode = ?",
                 "model_call_timeout_seconds = ?",
                 "decision_protocol_mode = ?",
+                "retrieval_mode = ?",
                 "updated_at = ?"
         ).doesNotContain(
                 "id =",
@@ -120,6 +121,7 @@ class AgentAppMapperTest {
                         "agent.thinkingMode",
                         "agent.modelCallTimeoutSeconds",
                         "agent.decisionProtocolMode",
+                        "agent.retrievalMode",
                         "agent.updatedAt",
                         "agentId",
                         "userId"

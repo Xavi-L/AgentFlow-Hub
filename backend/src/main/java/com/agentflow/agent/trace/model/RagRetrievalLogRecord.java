@@ -21,6 +21,14 @@ public class RagRetrievalLogRecord {
     private String errorCode;
     private String errorMessage;
     private OffsetDateTime createdAt;
+    private String retrievalMode;
+    private Integer vectorCandidateCount;
+    private Integer lexicalCandidateCount;
+    private Boolean rerankApplied;
+    private String rerankModel;
+    private Long vectorLatencyMs;
+    private Long lexicalLatencyMs;
+    private Long rerankLatencyMs;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -54,4 +62,20 @@ public class RagRetrievalLogRecord {
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }
+    public String getRetrievalMode() { return retrievalMode; }
+    public void setRetrievalMode(String retrievalMode) { this.retrievalMode = retrievalMode; }
+    public Integer getVectorCandidateCount() { return vectorCandidateCount; }
+    public void setVectorCandidateCount(Integer vectorCandidateCount) { this.vectorCandidateCount = vectorCandidateCount; }
+    public Integer getLexicalCandidateCount() { return lexicalCandidateCount; }
+    public void setLexicalCandidateCount(Integer lexicalCandidateCount) { this.lexicalCandidateCount = lexicalCandidateCount; }
+    public Boolean getRerankApplied() { return rerankApplied; }
+    public void setRerankApplied(Boolean rerankApplied) { this.rerankApplied = rerankApplied; }
+    public String getRerankModel() { return rerankModel; }
+    public void setRerankModel(String rerankModel) { this.rerankModel = rerankModel; }
+    public Long getVectorLatencyMs() { return vectorLatencyMs; }
+    public void setVectorLatencyMs(Long vectorLatencyMs) { this.vectorLatencyMs = vectorLatencyMs; }
+    public Long getLexicalLatencyMs() { return lexicalLatencyMs; }
+    public void setLexicalLatencyMs(Long lexicalLatencyMs) { this.lexicalLatencyMs = lexicalLatencyMs; }
+    public Long getRerankLatencyMs() { return rerankLatencyMs; }
+    public void setRerankLatencyMs(Long rerankLatencyMs) { this.rerankLatencyMs = rerankLatencyMs; }
 }

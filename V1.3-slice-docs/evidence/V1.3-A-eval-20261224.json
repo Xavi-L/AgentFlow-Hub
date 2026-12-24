@@ -1,0 +1,74 @@
+{
+  "recordedAt": "2026-12-24T13:27:59+08:00",
+  "suiteMode": "CONTROLLED_CONTRACT",
+  "evidenceDir": "/var/folders/rk/2gmg78l55dl2m5ld98kpb3100000gn/T/agentflow-v13a-eval.SY6Nmh",
+  "dataset": "v13a-error-code-hybrid-v1 (6 exact error-code / rule-ID cases, 10-doc corpus, topK=5)",
+  "vectorOnly": {
+    "N_planned": 6,
+    "N_terminal": 6,
+    "executionComplete": true,
+    "retrievalModesObserved": ["VECTOR_ONLY"],
+    "rerankModelsObserved": [],
+    "hitAt5": 0.0,
+    "mrrAt5": 0.0,
+    "avgRagLatencyMs": 9.17,
+    "totalTokens": 2196
+  },
+  "hybridRrf": {
+    "N_planned": 6,
+    "N_terminal": 6,
+    "executionComplete": true,
+    "retrievalModesObserved": ["HYBRID_RRF"],
+    "rerankModelsObserved": [],
+    "hitAt5": 1.0,
+    "mrrAt5": 0.833333,
+    "avgRagLatencyMs": 9.67,
+    "totalTokens": 2196
+  },
+  "hybridRrfRerank": {
+    "N_planned": 6,
+    "N_terminal": 6,
+    "executionComplete": true,
+    "retrievalModesObserved": ["HYBRID_RRF_RERANK"],
+    "rerankModelsObserved": ["local-exact-reranker-v1"],
+    "hitAt5": 1.0,
+    "mrrAt5": 0.916667,
+    "avgRagLatencyMs": 11.17,
+    "totalTokens": 2196
+  },
+  "comparisons": {
+    "vectorVsHybrid": {
+      "exitCode": 0,
+      "comparability": "COMPARABLE",
+      "descriptiveDifferences": {
+        "expectedBehaviorPassRate": 0,
+        "hitAtK": 1,
+        "mrrAtK": "0.8333333333333333333333333333",
+        "qualityPassRate": null
+      },
+      "missingConditions": []
+    },
+    "hybridVsRerank": {
+      "exitCode": 0,
+      "comparability": "COMPARABLE",
+      "descriptiveDifferences": {
+        "expectedBehaviorPassRate": 0,
+        "hitAtK": 0,
+        "mrrAtK": "0.0833333333333333333333333334",
+        "qualityPassRate": null
+      },
+      "missingConditions": []
+    },
+    "vectorVsRerank": {
+      "exitCode": 0,
+      "comparability": "COMPARABLE",
+      "descriptiveDifferences": {
+        "expectedBehaviorPassRate": 0,
+        "hitAtK": 1,
+        "mrrAtK": "0.9166666666666666666666666667",
+        "qualityPassRate": null
+      },
+      "missingConditions": []
+    }
+  }
+}

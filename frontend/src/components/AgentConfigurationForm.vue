@@ -26,6 +26,9 @@ const effectiveTimeout = computed(() => options.value ? props.draft.modelCallTim
 const formats = { PROMPT_ONLY: '提示词约束', JSON_OBJECT: 'JSON 模式', JSON_SCHEMA: 'JSON Schema' }
 const thinking = { PROVIDER_DEFAULT: '遵循模型默认', DISABLED: '关闭思考' }
 const protocols = { STRICT_JSON: '严格 JSON', NATIVE_TOOL_CALL: '原生 Tool Calling' }
+const retrievalLabels = { VECTOR_ONLY: '仅向量', HYBRID_RRF: 'Hybrid RRF', HYBRID_RRF_RERANK: 'Hybrid + Rerank' }
+const rerankSupported = computed(() => (options.value?.capabilities.supportedRetrievalModes ?? ['VECTOR_ONLY', 'HYBRID_RRF']).includes('HYBRID_RRF_RERANK'))
+const defaultRetrievalMode = computed(() => options.value?.defaults.retrievalMode ?? 'VECTOR_ONLY')
 const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens == null ? '自动（按最终回答预留）' : `${options.value.defaults.finalMaxOutputTokens} tokens`)
 </script>
 
@@ -89,6 +92,16 @@ const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens
           <input id="agent-modelCallTimeoutSeconds" v-model="draft.modelCallTimeoutSeconds" inputmode="numeric" placeholder="留空继承部署默认" aria-describedby="hint-model-timeout">
           <small id="hint-model-timeout" class="muted">{{ source(draft.modelCallTimeoutSeconds) }}<template v-if="options"> · 部署默认 {{ options.defaults.modelCallTimeoutSeconds }} 秒 · 平台上限 {{ options.limits.maxModelCallTimeoutSeconds }} 秒</template>。实际等待还受任务剩余时间限制。</small>
         </div>
+        <div>
+          <label for="agent-retrievalMode">RAG 检索模式</label>
+          <select id="agent-retrievalMode" v-model="draft.retrievalMode" aria-describedby="hint-retrieval-mode">
+            <option value="">继承部署默认</option>
+            <option value="VECTOR_ONLY">仅向量 (VECTOR_ONLY)</option>
+            <option value="HYBRID_RRF">Hybrid RRF（向量 + PostgreSQL 词法）</option>
+            <option value="HYBRID_RRF_RERANK" :disabled="!rerankSupported">Hybrid + Rerank{{ !rerankSupported ? '（未配置 Rerank）' : '' }}</option>
+          </select>
+          <small id="hint-retrieval-mode" class="muted">{{ source(draft.retrievalMode) }}<template v-if="options"> · 部署默认：{{ retrievalLabels[defaultRetrievalMode] }}</template>。Hybrid 模式基于 PostgreSQL 原生 tsvector + pg_trgm 与 Qdrant 向量做 RRF 融合，共享同一冻结语料快照。</small>
+        </div>
       </div>
       <div v-if="options && !advancedError && reserve !== undefined" class="execution-summary" data-testid="agent-execution-effective" aria-live="polite">
         <strong>当前有效配置</strong>
@@ -96,6 +109,7 @@ const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens
           <div><dt>最终回答输出上限</dt><dd>{{ effectiveFinal }} tokens（{{ source(draft.finalMaxOutputTokens) }}）</dd></div>
           <div><dt>最终回答预留预算</dt><dd>{{ reserve }} tokens</dd></div>
           <div><dt>决策协议模式</dt><dd>{{ protocols[draft.decisionProtocolMode || options.defaults.decisionProtocolMode] }}（{{ source(draft.decisionProtocolMode) }}）</dd></div>
+          <div><dt>RAG 检索模式</dt><dd>{{ retrievalLabels[draft.retrievalMode || defaultRetrievalMode] }}（{{ source(draft.retrievalMode) }}）</dd></div>
           <div><dt>决策格式 / 思考策略</dt><dd>{{ formats[draft.decisionResponseFormat || options.defaults.decisionResponseFormat] }} / {{ thinking[draft.thinkingMode || options.defaults.thinkingMode] }}</dd></div>
           <div><dt>单次模型调用 / 任务总超时</dt><dd>{{ effectiveTimeout }} 秒 / {{ draft.timeoutSeconds }} 秒</dd></div></dl>
         <p class="muted">以上为配置上限。每次实际输出额度仍受任务剩余总预算、上下文空间和最终回答预留限制。提高输出上限会消耗更多预算与时间。</p>

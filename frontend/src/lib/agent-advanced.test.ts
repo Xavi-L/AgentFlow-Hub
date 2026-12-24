@@ -58,6 +58,13 @@ describe('Agent advanced configuration contract', () => {
     expect(validateAgentDraft({ ...draft(), decisionProtocolMode: 'NATIVE_TOOL_CALL' }, policy)).toContain('原生 Tool Calling')
     const nativePolicy: AgentExecutionOptions = { ...policy, capabilities: { ...policy.capabilities, nativeToolCalling: true } }
     expect(validateAgentDraft({ ...draft(), decisionProtocolMode: 'NATIVE_TOOL_CALL' }, nativePolicy)).toBe('')
+    expect(validateAgentDraft({ ...draft(), retrievalMode: 'HYBRID_RRF' }, policy)).toBe('')
+    expect(validateAgentDraft({ ...draft(), retrievalMode: 'HYBRID_RRF_RERANK' }, policy)).toContain('Rerank')
+    const rerankPolicy: AgentExecutionOptions = {
+      ...policy,
+      capabilities: { ...policy.capabilities, supportedRetrievalModes: ['VECTOR_ONLY', 'HYBRID_RRF', 'HYBRID_RRF_RERANK'] },
+    }
+    expect(validateAgentDraft({ ...draft(), retrievalMode: 'HYBRID_RRF_RERANK' }, rerankPolicy)).toBe('')
     expect(validateAgentDraft({ ...draft(), decisionResponseFormat: 'JSON_OBJECT', thinkingMode: 'PROVIDER_DEFAULT', decisionProtocolMode: 'STRICT_JSON' }, policy)).toBe('')
     expect(validateAgentDraft(draft(), options('other-model'))).toContain('模型已改变')
   })

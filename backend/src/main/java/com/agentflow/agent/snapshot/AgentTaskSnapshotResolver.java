@@ -134,7 +134,8 @@ public class AgentTaskSnapshotResolver {
 
         AgentSnapshot agentSnapshot = resolveAgent(agentId, agent);
         ChatModelSnapshot chatModel = resolveChatModel(agent);
-        RetrievalSnapshot retrieval = resolveRetrieval(userId, agentId);
+        var resolvedSettings = executionSettingsPolicy.resolve(agent);
+        RetrievalSnapshot retrieval = resolveRetrieval(userId, agentId, resolvedSettings.effectiveRetrievalMode());
         List<ToolSnapshot> tools = resolveTools(userId, agentId);
         return new AgentTaskExecutionSnapshot(
                 SNAPSHOT_VERSION,
@@ -147,7 +148,7 @@ public class AgentTaskSnapshotResolver {
                 chatModel,
                 retrieval,
                 tools,
-                executionSettingsPolicy.resolve(agent)
+                resolvedSettings
         );
     }
 
@@ -181,10 +182,12 @@ public class AgentTaskSnapshotResolver {
                 .collect(java.util.stream.Collectors.toSet()))) throw invalidBinding("Tool binding is invalid");
         Map<Long, BoundToolDefinitionRow> toolsById = new HashMap<>();
         toolRows.forEach(row -> toolsById.put(row.getToolId(), row));
+        var resolvedSettings = executionSettingsPolicy.resolve(agent);
         return new AgentTaskExecutionSnapshot(SNAPSHOT_VERSION, resolveAgent(agentId, agent),
                 new RuntimeSnapshot("agent-decision-json-v1", TaskPromptBuilder.CURRENT_RULES_VERSION, applicationRevision),
-                resolveChatModel(agent), resolveRetrievalRows(knowledgeBases, documents),
-                toolIds.stream().map(toolsById::get).map(this::resolveTool).toList(), executionSettingsPolicy.resolve(agent));
+                resolveChatModel(agent),
+                resolveRetrievalRows(knowledgeBases, documents, resolvedSettings.effectiveRetrievalMode()),
+                toolIds.stream().map(toolsById::get).map(this::resolveTool).toList(), resolvedSettings);
     }
 
     public void validateConfigurationAgent(long agentId, AgentApp agent) {
@@ -234,7 +237,7 @@ public class AgentTaskSnapshotResolver {
         );
     }
 
-    private RetrievalSnapshot resolveRetrieval(Long userId, Long agentId) {
+    private RetrievalSnapshot resolveRetrieval(Long userId, Long agentId, String retrievalMode) {
         // Keep legacy bindings readable for repair, but reject new tasks before any task/event/dispatch.
         requireKnowledgeBindingLimit(knowledgeBindingMapper.selectBoundKnowledgeBaseIds(agentId, userId).size());
         List<BoundKnowledgeBaseRow> knowledgeBases =
@@ -242,11 +245,11 @@ public class AgentTaskSnapshotResolver {
         requireKnowledgeBindingLimit(knowledgeBases.size());
         List<ReadyDocumentGenerationRow> readyDocuments =
                 knowledgeBindingMapper.selectReadyDocumentGenerations(agentId, userId);
-        return resolveRetrievalRows(knowledgeBases, readyDocuments);
+        return resolveRetrievalRows(knowledgeBases, readyDocuments, retrievalMode);
     }
 
     private RetrievalSnapshot resolveRetrievalRows(List<BoundKnowledgeBaseRow> knowledgeBases,
-            List<ReadyDocumentGenerationRow> readyDocuments) {
+            List<ReadyDocumentGenerationRow> readyDocuments, String retrievalMode) {
         Map<Long, List<ReadyDocumentGenerationRow>> documentsByKnowledgeBase = new HashMap<>();
         for (ReadyDocumentGenerationRow document : readyDocuments) {
             if (!CHUNK_STRATEGY_VERSION.equals(document.getChunkStrategyVersion())) {
@@ -285,7 +288,8 @@ public class AgentTaskSnapshotResolver {
                     "No bound knowledge document is ready for retrieval"
             );
         }
-        return new RetrievalSnapshot(snapshots, 5, new BigDecimal("0.2"), false);
+        boolean useRerank = com.agentflow.agent.rag.RetrievalMode.HYBRID_RRF_RERANK.name().equals(retrievalMode);
+        return new RetrievalSnapshot(snapshots, 5, new BigDecimal("0.2"), useRerank, retrievalMode);
     }
 
     private List<ToolSnapshot> resolveTools(Long userId, Long agentId) {

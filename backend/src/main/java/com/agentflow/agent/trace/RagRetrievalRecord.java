@@ -1,5 +1,6 @@
 package com.agentflow.agent.trace;
 
+import com.agentflow.agent.rag.RetrievalMode;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.util.List;
@@ -20,8 +21,38 @@ public record RagRetrievalRecord(
         TraceRecordStatus status,
         String errorCode,
         String errorMessage,
-        List<RagRetrievalHitRecord> hits
+        List<RagRetrievalHitRecord> hits,
+        String retrievalMode,
+        Integer vectorCandidateCount,
+        Integer lexicalCandidateCount,
+        Boolean rerankApplied,
+        String rerankModel,
+        Long vectorLatencyMs,
+        Long lexicalLatencyMs,
+        Long rerankLatencyMs
 ) {
+    /** Backward-compatible constructor for V0.1–V1.2 callers. */
+    public RagRetrievalRecord(
+            StepHandle step,
+            String query,
+            String embeddingProfileCode,
+            JsonNode corpusSnapshot,
+            int topK,
+            BigDecimal similarityThreshold,
+            int candidateCount,
+            int validHitCount,
+            int staleHitCount,
+            long latencyMs,
+            TraceRecordStatus status,
+            String errorCode,
+            String errorMessage,
+            List<RagRetrievalHitRecord> hits
+    ) {
+        this(step, query, embeddingProfileCode, corpusSnapshot, topK, similarityThreshold,
+                candidateCount, validHitCount, staleHitCount, latencyMs, status, errorCode,
+                errorMessage, hits, null, null, null, null, null, null, null, null);
+    }
+
     public RagRetrievalRecord {
         Objects.requireNonNull(step, "step must not be null");
         if (step.stepType() != StepType.PRE_RETRIEVAL) {
@@ -52,6 +83,23 @@ public record RagRetrievalRecord(
         }
         if (validHitCount > topK || ((long) validHitCount + staleHitCount) > candidateCount) {
             throw new IllegalArgumentException("RAG retrieval counts are inconsistent");
+        }
+        if (retrievalMode != null && !RetrievalMode.isValid(retrievalMode)) {
+            throw new IllegalArgumentException("retrievalMode is invalid");
+        }
+        if (vectorCandidateCount != null && vectorCandidateCount < 0) {
+            throw new IllegalArgumentException("vectorCandidateCount must not be negative");
+        }
+        if (lexicalCandidateCount != null && lexicalCandidateCount < 0) {
+            throw new IllegalArgumentException("lexicalCandidateCount must not be negative");
+        }
+        if (rerankModel != null && rerankModel.isBlank()) {
+            throw new IllegalArgumentException("rerankModel must be null or non-blank");
+        }
+        if ((vectorLatencyMs != null && vectorLatencyMs < 0)
+                || (lexicalLatencyMs != null && lexicalLatencyMs < 0)
+                || (rerankLatencyMs != null && rerankLatencyMs < 0)) {
+            throw new IllegalArgumentException("RAG stage latencies must not be negative");
         }
         if (status == TraceRecordStatus.SUCCESS) {
             if (errorCode != null || errorMessage != null) {

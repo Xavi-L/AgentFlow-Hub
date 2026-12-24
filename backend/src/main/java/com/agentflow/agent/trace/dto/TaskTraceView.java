@@ -107,8 +107,38 @@ public record TaskTraceView(
             String errorCode,
             String errorMessage,
             OffsetDateTime createdAt,
-            List<RagHit> hits
+            List<RagHit> hits,
+            String retrievalMode,
+            Integer vectorCandidateCount,
+            Integer lexicalCandidateCount,
+            Boolean rerankApplied,
+            String rerankModel,
+            Long vectorLatencyMs,
+            Long lexicalLatencyMs,
+            Long rerankLatencyMs
     ) {
+        public RagRetrieval(
+                long id,
+                String query,
+                String embeddingProfileCode,
+                JsonNode corpusSnapshot,
+                int topK,
+                BigDecimal similarityThreshold,
+                int candidateCount,
+                int validHitCount,
+                int staleHitCount,
+                long latencyMs,
+                String status,
+                String errorCode,
+                String errorMessage,
+                OffsetDateTime createdAt,
+                List<RagHit> hits
+        ) {
+            this(id, query, embeddingProfileCode, corpusSnapshot, topK, similarityThreshold,
+                    candidateCount, validHitCount, staleHitCount, latencyMs, status, errorCode,
+                    errorMessage, createdAt, hits, null, null, null, null, null, null, null, null);
+        }
+
         public RagRetrieval {
             corpusSnapshot = copyJson(corpusSnapshot, "corpusSnapshot");
             hits = copy(hits, "hits");

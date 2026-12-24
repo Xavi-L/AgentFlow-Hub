@@ -102,6 +102,23 @@ class AgentConfigurationTest {
         assertThat(decoded.toExecutionAgent(9, "ACTIVE").getDecisionProtocolMode()).isNull();
     }
 
+    @Test void retrievalModePreservesLegacyHashWhenNullAndDifferentiatesExplicitModes() throws Exception {
+        var inherited = configuration("system", List.of(), List.of());
+        var vectorOnly = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, null, "VECTOR_ONLY"),
+                List.of(), List.of());
+        var hybrid = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, null, "HYBRID_RRF"),
+                List.of(), List.of());
+
+        assertThat(json.valueToTree(inherited).path("executionSettingsOverrides")).hasSize(5);
+        assertThat(json.valueToTree(hybrid).path("executionSettingsOverrides").path("retrievalMode").asText())
+                .isEqualTo("HYBRID_RRF");
+        assertThat(hash(inherited)).isNotEqualTo(hash(vectorOnly));
+        assertThat(hash(vectorOnly)).isNotEqualTo(hash(hybrid));
+        assertThat(hybrid.toExecutionAgent(9, "ACTIVE").getRetrievalMode()).isEqualTo("HYBRID_RRF");
+    }
+
     private String hash(AgentConfiguration config) { return ConfigCanonicalJson.sha256(json.valueToTree(config)); }
     private AgentConfiguration configuration(String prompt, List<AgentConfiguration.KnowledgeBinding> kb,
             List<AgentConfiguration.ToolBinding> tools) {

@@ -161,6 +161,51 @@ class AgentExecutionSettingsPolicyTest {
         assertThat(explicitStrict.sources()).containsEntry("decisionProtocolMode", "AGENT_OVERRIDE");
     }
 
+    @Test
+    void shouldGateHybridRerankBehindRerankConfigurationAndExposeSupportedModes() {
+        var unconfiguredPolicy = new AgentExecutionSettingsPolicy(defaults, chat, limits,
+                new com.agentflow.infra.rerank.RerankGateway() {
+                    @Override public boolean isConfigured() { return false; }
+                    @Override public String modelName() { return null; }
+                    @Override public com.agentflow.infra.rerank.RerankResult rerank(
+                            com.agentflow.infra.rerank.RerankRequest req) { throw new UnsupportedOperationException(); }
+                });
+        var optionsNoRerank = unconfiguredPolicy.executionOptions("local-model");
+        assertThat(optionsNoRerank.capabilities().supportedRetrievalModes())
+                .containsExactly("VECTOR_ONLY", "HYBRID_RRF");
+        assertThat(optionsNoRerank.defaults().retrievalMode()).isEqualTo("VECTOR_ONLY");
+
+        AgentApp rerankRequested = agent();
+        rerankRequested.setRetrievalMode("HYBRID_RRF_RERANK");
+        assertThatThrownBy(() -> unconfiguredPolicy.resolve(rerankRequested))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(com.agentflow.common.error.ErrorCode.RETRIEVAL_MODE_UNSUPPORTED));
+
+        AgentApp invalidMode = agent();
+        invalidMode.setRetrievalMode("ELASTIC_BM25");
+        assertThatThrownBy(() -> unconfiguredPolicy.resolve(invalidMode))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(com.agentflow.common.error.ErrorCode.RETRIEVAL_MODE_UNSUPPORTED));
+
+        defaults.setRetrievalMode("HYBRID_RRF_RERANK");
+        var fallbackResolved = unconfiguredPolicy.resolve(agent());
+        assertThat(fallbackResolved.retrievalMode()).isEqualTo("HYBRID_RRF");
+        assertThat(fallbackResolved.sources()).containsEntry("retrievalMode", "DEPLOYMENT_DEFAULT_FALLBACK");
+
+        var configuredPolicy = new AgentExecutionSettingsPolicy(defaults, chat, limits,
+                new com.agentflow.infra.rerank.RerankGateway() {
+                    @Override public boolean isConfigured() { return true; }
+                    @Override public String modelName() { return "bge-reranker-v2-m3"; }
+                    @Override public com.agentflow.infra.rerank.RerankResult rerank(
+                            com.agentflow.infra.rerank.RerankRequest req) { throw new UnsupportedOperationException(); }
+                });
+        assertThat(configuredPolicy.executionOptions("local-model").capabilities().supportedRetrievalModes())
+                .containsExactly("VECTOR_ONLY", "HYBRID_RRF", "HYBRID_RRF_RERANK");
+        var rerankResolved = configuredPolicy.resolve(rerankRequested);
+        assertThat(rerankResolved.retrievalMode()).isEqualTo("HYBRID_RRF_RERANK");
+        assertThat(rerankResolved.sources()).containsEntry("retrievalMode", "AGENT_OVERRIDE");
+    }
+
     private static AgentApp agent() {
         AgentApp agent = new AgentApp();
         agent.setModelName("local-model");

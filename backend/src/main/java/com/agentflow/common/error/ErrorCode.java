@@ -28,6 +28,21 @@ public enum ErrorCode {
             "Decision protocol mode is not supported for the selected model",
             400
     ),
+    RETRIEVAL_MODE_UNSUPPORTED(
+            "RETRIEVAL_MODE_UNSUPPORTED",
+            "Retrieval mode is not supported by the current deployment",
+            400
+    ),
+    RERANK_PROVIDER_FAILED(
+            "RERANK_PROVIDER_FAILED",
+            "Rerank provider failed to score retrieval candidates",
+            502
+    ),
+    LLM_STREAM_INTERRUPTED(
+            "LLM_STREAM_INTERRUPTED",
+            "Model response stream was interrupted before completion",
+            502
+    ),
     CONVERSATION_NOT_FOUND(
             "CONVERSATION_NOT_FOUND",
             "Conversation not found",

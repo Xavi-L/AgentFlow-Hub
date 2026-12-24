@@ -286,7 +286,10 @@ public class TaskTraceQueryService {
                     row.getSimilarityThreshold(), row.getCandidateCount(), row.getValidHitCount(),
                     row.getStaleHitCount(), row.getLatencyMs(), row.getStatus(), row.getErrorCode(),
                     row.getErrorMessage(), row.getCreatedAt(),
-                    hitsByRetrieval.getOrDefault(row.getId(), List.of())
+                    hitsByRetrieval.getOrDefault(row.getId(), List.of()),
+                    row.getRetrievalMode(), row.getVectorCandidateCount(), row.getLexicalCandidateCount(),
+                    row.getRerankApplied(), row.getRerankModel(),
+                    row.getVectorLatencyMs(), row.getLexicalLatencyMs(), row.getRerankLatencyMs()
             );
             grouped.computeIfAbsent(row.getStepId(), ignored -> new ArrayList<>()).add(view);
         }

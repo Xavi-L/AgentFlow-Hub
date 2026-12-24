@@ -29,6 +29,7 @@ public class TaskExecutionProperties {
     private boolean decisionJsonObjectEnabled;
     private boolean providerThinkingDisabled;
     private String decisionProtocolMode = "STRICT_JSON";
+    private String retrievalMode = "VECTOR_ONLY";
     @Min(1)
     @Max(16384)
     private Integer finalMaxOutputTokens;
@@ -47,6 +48,19 @@ public class TaskExecutionProperties {
     @AssertTrue(message = "decisionProtocolMode must be STRICT_JSON or NATIVE_TOOL_CALL")
     public boolean isDecisionProtocolModeValid() {
         return "STRICT_JSON".equals(decisionProtocolMode) || "NATIVE_TOOL_CALL".equals(decisionProtocolMode);
+    }
+
+    @AssertTrue(message = "retrievalMode must be VECTOR_ONLY, HYBRID_RRF, or HYBRID_RRF_RERANK")
+    public boolean isRetrievalModeValid() {
+        return com.agentflow.agent.rag.RetrievalMode.isValid(retrievalMode);
+    }
+
+    public String getRetrievalMode() {
+        return retrievalMode;
+    }
+
+    public void setRetrievalMode(String retrievalMode) {
+        this.retrievalMode = retrievalMode;
     }
 
     public String getDecisionProtocolMode() {

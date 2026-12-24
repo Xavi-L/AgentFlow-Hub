@@ -104,6 +104,7 @@ public class AgentAppService {
         agentApp.setThinkingMode(request.thinkingMode());
         agentApp.setModelCallTimeoutSeconds(request.modelCallTimeoutSeconds());
         agentApp.setDecisionProtocolMode(request.decisionProtocolMode());
+        agentApp.setRetrievalMode(request.retrievalMode());
         settingsPolicy.resolve(agentApp);
         agentApp.setStatus(ACTIVE_STATUS);
         // config remains null in the insert model so PostgreSQL applies its '{}'::jsonb default.
@@ -201,6 +202,8 @@ public class AgentAppService {
                 ? request.modelCallTimeoutSeconds() : current.getModelCallTimeoutSeconds();
         String updatedDecisionProtocolMode = request.decisionProtocolModePresent()
                 ? request.decisionProtocolMode() : current.getDecisionProtocolMode();
+        String updatedRetrievalMode = request.retrievalModePresent()
+                ? request.retrievalMode() : current.getRetrievalMode();
 
         if (updatedMaxToolCalls >= updatedMaxSteps) {
             throw invalid("maxToolCalls must be less than maxSteps");
@@ -216,6 +219,7 @@ public class AgentAppService {
         candidate.setThinkingMode(updatedThinkingMode);
         candidate.setModelCallTimeoutSeconds(updatedModelCallTimeoutSeconds);
         candidate.setDecisionProtocolMode(updatedDecisionProtocolMode);
+        candidate.setRetrievalMode(updatedRetrievalMode);
         settingsPolicy.resolve(candidate);
 
         if (sameConfig(
@@ -236,7 +240,8 @@ public class AgentAppService {
                 && Objects.equals(current.getDecisionResponseFormat(), updatedDecisionResponseFormat)
                 && Objects.equals(current.getThinkingMode(), updatedThinkingMode)
                 && Objects.equals(current.getModelCallTimeoutSeconds(), updatedModelCallTimeoutSeconds)
-                && Objects.equals(current.getDecisionProtocolMode(), updatedDecisionProtocolMode)) {
+                && Objects.equals(current.getDecisionProtocolMode(), updatedDecisionProtocolMode)
+                && Objects.equals(current.getRetrievalMode(), updatedRetrievalMode)) {
             return AgentAppResponse.from(current);
         }
 
@@ -257,6 +262,7 @@ public class AgentAppService {
         current.setThinkingMode(updatedThinkingMode);
         current.setModelCallTimeoutSeconds(updatedModelCallTimeoutSeconds);
         current.setDecisionProtocolMode(updatedDecisionProtocolMode);
+        current.setRetrievalMode(updatedRetrievalMode);
         current.setUpdatedAt(OffsetDateTime.now());
 
         int affectedRows = agentAppMapper.updateConfigOwned(agentId, currentUser.id(), current);
