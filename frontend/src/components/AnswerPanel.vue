@@ -5,7 +5,7 @@ import 'element-plus/theme-chalk/el-drawer.css'
 import 'element-plus/theme-chalk/el-overlay.css'
 import { pretty } from '../presentation'
 
-const props = defineProps<{ answer: string | null; citations: unknown[]; trace?: unknown; final?: boolean }>()
+const props = defineProps<{ answer: string | null; citations: unknown[]; trace?: unknown; final?: boolean; streaming?: boolean }>()
 const selected = ref<string | null>(null)
 type Citation = { citationId: string; documentId?: string; chunkId?: string; vectorGeneration?: unknown }
 const citations = computed(() => props.citations.filter((c): c is Citation => !!c && typeof c === 'object' && 'citationId' in c && typeof c.citationId === 'string'))
@@ -19,7 +19,7 @@ function citationFor(part: string) { return citations.value.find(c => `[${c.cita
 </script>
 
 <template>
-  <section class="panel answer-panel"><div class="section-label">{{ final ? '持久化最终答案' : '执行输出' }}</div><h2>答案</h2>
+  <section class="panel answer-panel"><div class="section-label">{{ final ? '持久化最终答案' : streaming ? '流式生成中（草稿）' : '执行输出' }}</div><h2>答案 <span v-if="streaming && !final" class="small-tag" data-testid="streaming-indicator">生成中</span></h2>
     <div v-if="answer" class="answer-text" data-testid="answer"><template v-for="(part, index) in parts" :key="index"><button v-if="citationFor(part)" class="citation-marker" @click="selected = citationFor(part)!.citationId">{{ part }}</button><template v-else>{{ part }}</template></template></div>
     <p v-else class="empty">{{ final ? '本次任务没有最终答案。' : '等待答案写入。执行过程可在时间线中查看。' }}</p>
     <div v-if="citations.length" class="citations" data-testid="citations"><h3>引用 · {{ citations.length }}</h3><button v-for="citation in citations" :key="citation.citationId" class="citation-card" @click="selected = citation.citationId"><strong>[{{ citation.citationId }}]</strong><span>文档 {{ citation.documentId }}<small>片段 {{ citation.chunkId }} · 历史快照</small></span><span>↗</span></button></div>

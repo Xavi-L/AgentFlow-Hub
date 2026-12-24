@@ -17,7 +17,8 @@ public record TaskExecutionOutcome(
         JsonNode citations,
         String errorCode,
         String errorMessage,
-        ApprovalSuspension approvalSuspension
+        ApprovalSuspension approvalSuspension,
+        boolean answerStreamed
 ) {
     public TaskExecutionOutcome(
             TaskExecutionResultType resultType,
@@ -31,7 +32,23 @@ public record TaskExecutionOutcome(
             String errorMessage
     ) {
         this(resultType, terminationReason, finalAnswer, decisionTurnsUsed, toolCallsUsed,
-                tokenUsage, citations, errorCode, errorMessage, null);
+                tokenUsage, citations, errorCode, errorMessage, null, false);
+    }
+
+    public TaskExecutionOutcome(
+            TaskExecutionResultType resultType,
+            TaskTerminationReason terminationReason,
+            String finalAnswer,
+            int decisionTurnsUsed,
+            int toolCallsUsed,
+            TaskTokenUsage tokenUsage,
+            JsonNode citations,
+            String errorCode,
+            String errorMessage,
+            ApprovalSuspension approvalSuspension
+    ) {
+        this(resultType, terminationReason, finalAnswer, decisionTurnsUsed, toolCallsUsed,
+                tokenUsage, citations, errorCode, errorMessage, approvalSuspension, false);
     }
 
     public TaskExecutionOutcome {
@@ -86,7 +103,33 @@ public record TaskExecutionOutcome(
                 tokenUsage,
                 citations,
                 null,
-                null
+                null,
+                null,
+                false
+        );
+    }
+
+    /** Completed outcome whose ANSWER_CHUNK events were already persisted incrementally during streaming. */
+    public static TaskExecutionOutcome completedStreamed(
+            String finalAnswer,
+            TaskTerminationReason terminationReason,
+            int decisionTurnsUsed,
+            int toolCallsUsed,
+            TaskTokenUsage tokenUsage,
+            JsonNode citations
+    ) {
+        return new TaskExecutionOutcome(
+                TaskExecutionResultType.COMPLETED,
+                terminationReason,
+                finalAnswer,
+                decisionTurnsUsed,
+                toolCallsUsed,
+                tokenUsage,
+                citations,
+                null,
+                null,
+                null,
+                true
         );
     }
 

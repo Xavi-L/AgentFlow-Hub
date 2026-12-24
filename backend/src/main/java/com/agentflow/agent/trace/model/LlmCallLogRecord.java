@@ -24,6 +24,8 @@ public class LlmCallLogRecord {
     private String errorCode;
     private String errorMessage;
     private OffsetDateTime createdAt;
+    private Long firstTokenLatencyMs;
+    private Boolean streamingApplied;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -65,4 +67,8 @@ public class LlmCallLogRecord {
     public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }
+    public Long getFirstTokenLatencyMs() { return firstTokenLatencyMs; }
+    public void setFirstTokenLatencyMs(Long firstTokenLatencyMs) { this.firstTokenLatencyMs = firstTokenLatencyMs; }
+    public Boolean getStreamingApplied() { return streamingApplied; }
+    public void setStreamingApplied(Boolean streamingApplied) { this.streamingApplied = streamingApplied; }
 }

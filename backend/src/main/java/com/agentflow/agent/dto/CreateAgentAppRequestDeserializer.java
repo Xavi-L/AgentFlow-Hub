@@ -30,7 +30,8 @@ public final class CreateAgentAppRequestDeserializer extends StdDeserializer<Cre
             "thinkingMode",
             "modelCallTimeoutSeconds",
             "decisionProtocolMode",
-            "retrievalMode"
+            "retrievalMode",
+            "finalStreamingEnabled"
     );
 
     public CreateAgentAppRequestDeserializer() {
@@ -76,7 +77,8 @@ public final class CreateAgentAppRequestDeserializer extends StdDeserializer<Cre
                 optionalText(body, "thinkingMode", parser),
                 optionalInteger(body, "modelCallTimeoutSeconds", parser),
                 optionalText(body, "decisionProtocolMode", parser),
-                optionalText(body, "retrievalMode", parser)
+                optionalText(body, "retrievalMode", parser),
+                optionalBoolean(body, "finalStreamingEnabled", parser)
         );
     }
 
@@ -114,5 +116,17 @@ public final class CreateAgentAppRequestDeserializer extends StdDeserializer<Cre
             throw JsonMappingException.from(parser, fieldName + " must be an integer");
         }
         return value.intValue();
+    }
+
+    private static Boolean optionalBoolean(JsonNode body, String fieldName, JsonParser parser)
+            throws JsonMappingException {
+        JsonNode value = body.get(fieldName);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (!value.isBoolean()) {
+            throw JsonMappingException.from(parser, fieldName + " must be a boolean");
+        }
+        return value.booleanValue();
     }
 }

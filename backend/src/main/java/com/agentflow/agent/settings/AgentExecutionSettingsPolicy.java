@@ -125,8 +125,13 @@ public class AgentExecutionSettingsPolicy {
             requireRetrievalMode(retrievalMode, options.capabilities());
             sources.put("retrievalMode", "AGENT_OVERRIDE");
         }
+        Boolean streamingOverride = agent.getFinalStreamingEnabled();
+        boolean finalStreaming = streamingOverride == null
+                ? options.defaults().finalStreamingEnabled()
+                : streamingOverride;
+        sources.put("finalStreamingEnabled", streamingOverride == null ? "DEPLOYMENT_DEFAULT" : "AGENT_OVERRIDE");
         return new ResolvedAgentExecutionSettings(POLICY_VERSION, decision, finalCap, format, thinking,
-                timeout, sources, protocolMode, retrievalMode);
+                timeout, sources, protocolMode, retrievalMode, finalStreaming);
     }
 
     public AgentExecutionOptionsResponse executionOptions(String modelName) {
@@ -144,7 +149,8 @@ public class AgentExecutionSettingsPolicy {
                 policy.getJsonObjectModels().contains(model), policy.getJsonSchemaModels().contains(model),
                 policy.getThinkingDisabledModels().contains(model),
                 policy.getNativeToolCallingModels().contains(model),
-                supportedRetrievalModes);
+                supportedRetrievalModes,
+                true);
         // Inherited transport options must pass the same model capabilities as explicit overrides.
         // Unsupported inherited modes use the legacy request shape; no speculative provider calls occur.
         String format = configuredFormat();
@@ -163,7 +169,7 @@ public class AgentExecutionSettingsPolicy {
         return new AgentExecutionOptionsResponse(POLICY_VERSION, model,
                 new AgentExecutionOptionsResponse.Defaults(defaults.getDecisionMaxOutputTokens(),
                         defaults.getFinalMaxOutputTokens(), format, thinking, defaultTimeoutSeconds(),
-                        protocolMode, retrievalMode),
+                        protocolMode, retrievalMode, defaults.isFinalStreamingEnabled()),
                 new AgentExecutionOptionsResponse.Limits(policy.getMaxOutputTokens(),
                         policy.getMaxModelCallTimeoutSeconds()), capabilities);
     }

@@ -89,7 +89,9 @@ export function createTaskRuntime(overrides: Partial<RuntimeDependencies> = {}) 
     state.task = { ...trace.task }
     state.trace = trace
     state.events = [...restored.events]
-    state.answer = restored.answer
+    // Non-COMPLETED terminal tasks must never flash uncertified draft ANSWER_CHUNK text.
+    // COMPLETED tasks keep restored draft until settle() confirms GET /tasks and Trace agree.
+    state.answer = isTerminal(trace.task.status) && trace.task.status !== 'COMPLETED' ? '' : restored.answer
     state.citations = []
     state.cursor = restored.cursor
   }
@@ -164,7 +166,8 @@ export function createTaskRuntime(overrides: Partial<RuntimeDependencies> = {}) 
         task.lastEventSequence = applied.sequenceNo
         task.updatedAt = applied.createdAt
       }
-      state.answer = answer
+      // Discard uncertified streaming draft immediately when task fails, cancels, or times out.
+      state.answer = isTerminalEvent(applied) && applied.eventType !== 'TASK_COMPLETED' ? '' : answer
       state.events = [...state.events, applied]
       state.task = task
     })

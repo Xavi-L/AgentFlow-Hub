@@ -7,14 +7,17 @@ import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -34,6 +37,9 @@ import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.ai.retry.TransientAiException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 
 /** OpenAI-compatible Spring AI implementation of the V35 synchronous chat boundary. */
 public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
@@ -43,6 +49,11 @@ public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
     private static final BigDecimal MAX_TEMPERATURE = new BigDecimal("2");
     private static final BigDecimal MIN_TOP_P = BigDecimal.ZERO;
     private static final BigDecimal MAX_TOP_P = BigDecimal.ONE;
+    private static final int MAX_STREAM_RESPONSE_BYTES = 192 * 1024;
+    private static final long DEFAULT_STREAM_READ_TIMEOUT_SECONDS = 600L;
+    private static final Object STREAM_COMPLETE = new Object();
+
+    private record StreamError(Throwable error) { }
 
     private final ChatModel chatModel;
     private final LongSupplier nanoTime;
@@ -134,6 +145,223 @@ public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
             }
             throw failure(LlmFailureType.MALFORMED_RESPONSE, "LLM provider returned a malformed response");
         }
+    }
+
+    @Override
+    public LlmChatResult streamChat(LlmChatRequest request, Consumer<String> onDelta) {
+        validate(request);
+        if (onDelta == null) {
+            throw configurationFailure("onDelta consumer must not be null");
+        }
+        Prompt prompt = new Prompt(toSpringAiMessages(request.messages()), requestOptions(request, true));
+        long startedAt = nanoTime.getAsLong();
+        long timeoutNanos = TimeUnit.SECONDS.toNanos(
+                request.timeoutSeconds() != null ? request.timeoutSeconds() : DEFAULT_STREAM_READ_TIMEOUT_SECONDS);
+        long deadlineNanos = startedAt + timeoutNanos;
+
+        Flux<ChatResponse> stream;
+        try {
+            stream = request.timeoutSeconds() != null && chatModel instanceof TimeoutAwareChatModel timedModel
+                    ? timedModel.stream(prompt, request.timeoutSeconds())
+                    : chatModel.stream(prompt);
+        } catch (RuntimeException startFailure) {
+            throw mapStreamFailure(startFailure, false, null, null, LlmTokenUsage.unknown(), null,
+                    elapsedMillis(startedAt, nanoTime.getAsLong()));
+        }
+        if (stream == null) {
+            throw failure(LlmFailureType.MALFORMED_RESPONSE, "LLM provider returned no response stream");
+        }
+
+        LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<>();
+        Disposable subscription = stream.subscribe(
+                chunk -> {
+                    if (chunk != null) {
+                        queue.offer(chunk);
+                    }
+                },
+                error -> queue.offer(new StreamError(error)),
+                () -> queue.offer(STREAM_COMPLETE)
+        );
+
+        StringBuilder fullText = new StringBuilder();
+        int accumulatedBytes = 0;
+        String resolvedModel = null;
+        String providerRequestId = null;
+        String finishReason = null;
+        LlmTokenUsage usage = LlmTokenUsage.unknown();
+        Long firstTokenLatencyMs = null;
+
+        try {
+            while (true) {
+                long remainingNanos = deadlineNanos - nanoTime.getAsLong();
+                if (remainingNanos <= 0) {
+                    long latencyMs = elapsedMillis(startedAt, nanoTime.getAsLong());
+                    LlmFailureMetadata meta = new LlmFailureMetadata(
+                            resolvedModel, finishReason, usage, providerRequestId, latencyMs);
+                    throw new LlmGatewayException(
+                            firstTokenLatencyMs != null ? LlmFailureType.STREAM_INTERRUPTED : LlmFailureType.TIMEOUT,
+                            firstTokenLatencyMs != null
+                                    ? "LLM response stream timed out before completion"
+                                    : "LLM provider request timed out",
+                            meta
+                    );
+                }
+                Object signal;
+                try {
+                    signal = queue.poll(Math.min(remainingNanos, TimeUnit.MILLISECONDS.toNanos(100)),
+                            TimeUnit.NANOSECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    long latencyMs = elapsedMillis(startedAt, nanoTime.getAsLong());
+                    LlmFailureMetadata meta = new LlmFailureMetadata(
+                            resolvedModel, finishReason, usage, providerRequestId, latencyMs);
+                    throw new LlmGatewayException(
+                            LlmFailureType.STREAM_INTERRUPTED,
+                            "LLM response stream was interrupted",
+                            meta
+                    );
+                }
+                if (signal == null) {
+                    continue;
+                }
+                if (signal == STREAM_COMPLETE) {
+                    break;
+                }
+                if (signal instanceof StreamError err) {
+                    throw mapStreamFailure(err.error(), firstTokenLatencyMs != null, resolvedModel,
+                            finishReason, usage, providerRequestId,
+                            elapsedMillis(startedAt, nanoTime.getAsLong()));
+                }
+                ChatResponse chunk = (ChatResponse) signal;
+                ChatResponseMetadata metadata = chunk.getMetadata();
+                if (metadata != null) {
+                    String model = nullIfBlank(metadata.getModel());
+                    if (model != null) {
+                        resolvedModel = model;
+                    }
+                    String reqId = nullIfBlank(metadata.getId());
+                    if (reqId != null) {
+                        providerRequestId = reqId;
+                    }
+                    LlmTokenUsage chunkUsage = tokenUsage(metadata);
+                    if (chunkUsage.known()) {
+                        usage = chunkUsage;
+                    }
+                }
+                if (chunk.getResults() != null && !chunk.getResults().isEmpty()) {
+                    if (chunk.getResults().size() > 1) {
+                        long latencyMs = elapsedMillis(startedAt, nanoTime.getAsLong());
+                        throw new LlmGatewayException(LlmFailureType.MALFORMED_RESPONSE,
+                                "LLM provider stream must contain at most one choice",
+                                new LlmFailureMetadata(resolvedModel, finishReason, usage, providerRequestId, latencyMs));
+                    }
+                    Generation generation = chunk.getResult();
+                    if (generation != null && generation.getMetadata() != null) {
+                        String chunkFinish = nullIfBlank(generation.getMetadata().getFinishReason());
+                        if (chunkFinish != null) {
+                            finishReason = chunkFinish.toLowerCase(Locale.ROOT);
+                        }
+                    }
+                    String delta = generation == null || generation.getOutput() == null
+                            ? null
+                            : generation.getOutput().getText();
+                    if (delta != null && !delta.isEmpty()) {
+                        if (firstTokenLatencyMs == null) {
+                            firstTokenLatencyMs = elapsedMillis(startedAt, nanoTime.getAsLong());
+                        }
+                        int deltaBytes = delta.getBytes(StandardCharsets.UTF_8).length;
+                        if (accumulatedBytes + deltaBytes > MAX_STREAM_RESPONSE_BYTES) {
+                            long latencyMs = elapsedMillis(startedAt, nanoTime.getAsLong());
+                            throw new LlmGatewayException(LlmFailureType.OUTPUT_LIMIT,
+                                    "LLM streamed response exceeded bounded output size",
+                                    new LlmFailureMetadata(resolvedModel, finishReason, usage, providerRequestId, latencyMs));
+                        }
+                        accumulatedBytes += deltaBytes;
+                        fullText.append(delta);
+                        onDelta.accept(delta);
+                    }
+                }
+            }
+        } finally {
+            subscription.dispose();
+        }
+
+        long latencyMs = elapsedMillis(startedAt, nanoTime.getAsLong());
+        LlmFailureMetadata failureMetadata = new LlmFailureMetadata(
+                resolvedModel, finishReason, usage, providerRequestId, latencyMs);
+        if ("length".equals(finishReason)) {
+            throw new LlmGatewayException(LlmFailureType.OUTPUT_LIMIT,
+                    "LLM provider reached the output token limit before completing the response", failureMetadata);
+        }
+        String content = fullText.toString();
+        if (content.isBlank()) {
+            throw new LlmGatewayException(LlmFailureType.EMPTY_RESPONSE,
+                    "LLM provider returned an empty response", failureMetadata);
+        }
+        if (finishReason == null) {
+            throw new LlmGatewayException(LlmFailureType.STREAM_INTERRUPTED,
+                    "LLM response stream ended without a finish reason", failureMetadata);
+        }
+        return new LlmChatResult(
+                content,
+                resolvedModel,
+                finishReason,
+                usage,
+                providerRequestId,
+                latencyMs,
+                firstTokenLatencyMs
+        );
+    }
+
+    private static LlmGatewayException mapStreamFailure(
+            Throwable error,
+            boolean receivedAnyDelta,
+            String resolvedModel,
+            String finishReason,
+            LlmTokenUsage usage,
+            String providerRequestId,
+            long latencyMs
+    ) {
+        if (error instanceof LlmGatewayException existing) {
+            return existing;
+        }
+        LlmFailureMetadata meta = new LlmFailureMetadata(
+                resolvedModel, finishReason, usage, providerRequestId, latencyMs);
+        if (receivedAnyDelta) {
+            return new LlmGatewayException(
+                    LlmFailureType.STREAM_INTERRUPTED,
+                    "LLM response stream was interrupted before completion",
+                    meta
+            );
+        }
+        if (error instanceof WebClientResponseException
+                || error instanceof NonTransientAiException
+                || error instanceof TransientAiException) {
+            return new LlmGatewayException(
+                    LlmFailureType.PROVIDER_REJECTED,
+                    "LLM provider rejected the request",
+                    meta
+            );
+        }
+        if (hasTimeoutCause(error)) {
+            return new LlmGatewayException(
+                    LlmFailureType.TIMEOUT,
+                    "LLM provider request timed out",
+                    meta
+            );
+        }
+        if (hasTransportCause(error)) {
+            return new LlmGatewayException(
+                    LlmFailureType.TRANSPORT,
+                    "LLM provider could not be reached",
+                    meta
+            );
+        }
+        return new LlmGatewayException(
+                LlmFailureType.STREAM_INTERRUPTED,
+                "LLM response stream was interrupted before completion",
+                meta
+        );
     }
 
     private static void validate(LlmChatRequest request) {
@@ -237,6 +465,10 @@ public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
     }
 
     private static OpenAiChatOptions requestOptions(LlmChatRequest request) {
+        return requestOptions(request, false);
+    }
+
+    private static OpenAiChatOptions requestOptions(LlmChatRequest request, boolean streaming) {
         var options = OpenAiChatOptions.builder()
                 .model(request.modelName())
                 .temperature(request.temperature().doubleValue())
@@ -244,6 +476,9 @@ public final class SpringAiOpenAiCompatibleLlmGateway implements LlmGateway {
                 .maxTokens(request.maxOutputTokens())
                 .N(1)
                 .internalToolExecutionEnabled(false);
+        if (streaming) {
+            options.streamUsage(true);
+        }
         if (request.responseFormat() != null) {
             options.responseFormat(ResponseFormat.builder().type(ResponseFormat.Type.JSON_OBJECT).build());
         } else if (request.responseSchema() != null) {

@@ -149,6 +149,8 @@ public class ExecutionRecorderTransactionService {
         row.setErrorCode(input.errorCode());
         row.setErrorMessage(safeErrorMessage(input.errorMessage(), "LLM error message"));
         row.setCreatedAt(now());
+        row.setFirstTokenLatencyMs(input.firstTokenLatencyMs());
+        row.setStreamingApplied(input.streamingApplied());
         if (llmCallMapper.insertCall(row) != 1) {
             throw new IllegalStateException("Expected exactly one LLM call log to be inserted");
         }

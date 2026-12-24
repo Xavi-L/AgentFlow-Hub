@@ -60,7 +60,8 @@ public final class UpdateAgentAppRequestDeserializer extends StdDeserializer<Upd
                 nullableText(body, "thinkingMode", parser),
                 nullableInteger(body, "modelCallTimeoutSeconds", parser),
                 nullableText(body, "decisionProtocolMode", parser),
-                nullableText(body, "retrievalMode", parser)
+                nullableText(body, "retrievalMode", parser),
+                nullableBoolean(body, "finalStreamingEnabled", parser)
         );
     }
 
@@ -98,5 +99,17 @@ public final class UpdateAgentAppRequestDeserializer extends StdDeserializer<Upd
             throw JsonMappingException.from(parser, fieldName + " must be an integer");
         }
         return value.intValue();
+    }
+
+    private static Boolean nullableBoolean(JsonNode body, String fieldName, JsonParser parser)
+            throws JsonMappingException {
+        JsonNode value = body.get(fieldName);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (!value.isBoolean()) {
+            throw JsonMappingException.from(parser, fieldName + " must be a boolean");
+        }
+        return value.booleanValue();
     }
 }

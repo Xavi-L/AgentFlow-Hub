@@ -76,14 +76,15 @@ public record CreateAgentAppRequest(
         String thinkingMode,
         Integer modelCallTimeoutSeconds,
         String decisionProtocolMode,
-        String retrievalMode
+        String retrievalMode,
+        Boolean finalStreamingEnabled
 ) {
     /** Source compatibility for callers that inherit all advanced settings. */
     public CreateAgentAppRequest(String name, String description, String systemPrompt, String modelProvider, String modelName,
             BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
             Integer maxTokens, Integer timeoutSeconds) {
         this(name, description, systemPrompt, modelProvider, modelName, temperature, topP,
-                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null, null, null);
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null, null, null, null);
     }
 
     /** Source compatibility for V51 callers before decisionProtocolMode existed. */
@@ -94,7 +95,7 @@ public record CreateAgentAppRequest(
             Integer modelCallTimeoutSeconds) {
         this(name, description, systemPrompt, modelProvider, modelName, temperature, topP,
                 maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
-                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null, null);
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null, null, null);
     }
 
     /** Source compatibility for V1.1/V1.2 callers before retrievalMode existed. */
@@ -106,7 +107,19 @@ public record CreateAgentAppRequest(
         this(name, description, systemPrompt, modelProvider, modelName, temperature, topP,
                 maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
                 finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
-                decisionProtocolMode, null);
+                decisionProtocolMode, null, null);
+    }
+
+    /** Source compatibility for V1.3-A callers before finalStreamingEnabled existed. */
+    public CreateAgentAppRequest(String name, String description, String systemPrompt, String modelProvider, String modelName,
+            BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
+            Integer maxTokens, Integer timeoutSeconds, Integer decisionMaxOutputTokens,
+            Integer finalMaxOutputTokens, String decisionResponseFormat, String thinkingMode,
+            Integer modelCallTimeoutSeconds, String decisionProtocolMode, String retrievalMode) {
+        this(name, description, systemPrompt, modelProvider, modelName, temperature, topP,
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
+                decisionProtocolMode, retrievalMode, null);
     }
 
     public static final BigDecimal DEFAULT_TEMPERATURE = new BigDecimal("0.2");

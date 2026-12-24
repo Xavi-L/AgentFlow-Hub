@@ -98,8 +98,35 @@ public record PublicTaskTraceResponse(
             String status,
             String errorCode,
             String errorMessage,
-            OffsetDateTime createdAt
+            OffsetDateTime createdAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long firstTokenLatencyMs,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean streamingApplied
     ) {
+        public LlmCall(
+                String id,
+                String callType,
+                String provider,
+                String requestedModel,
+                String resolvedModel,
+                JsonNode requestSnapshot,
+                String responseText,
+                String finishReason,
+                String providerRequestId,
+                Integer inputTokens,
+                Integer outputTokens,
+                Integer totalTokens,
+                String usageQuality,
+                long latencyMs,
+                String status,
+                String errorCode,
+                String errorMessage,
+                OffsetDateTime createdAt
+        ) {
+            this(id, callType, provider, requestedModel, resolvedModel, requestSnapshot, responseText,
+                    finishReason, providerRequestId, inputTokens, outputTokens, totalTokens, usageQuality,
+                    latencyMs, status, errorCode, errorMessage, createdAt, null, null);
+        }
+
         public LlmCall {
             requestSnapshot = copyJson(requestSnapshot, "requestSnapshot");
         }

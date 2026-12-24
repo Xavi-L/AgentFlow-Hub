@@ -22,8 +22,34 @@ public record LlmCallRecord(
         long latencyMs,
         TraceRecordStatus status,
         String errorCode,
-        String errorMessage
+        String errorMessage,
+        Long firstTokenLatencyMs,
+        Boolean streamingApplied
 ) {
+    /** Backward-compatible constructor for non-streaming LLM calls. */
+    public LlmCallRecord(
+            StepHandle step,
+            LlmCallType callType,
+            String provider,
+            String requestedModel,
+            String resolvedModel,
+            JsonNode requestSnapshot,
+            String responseText,
+            String finishReason,
+            String providerRequestId,
+            Integer inputTokens,
+            Integer outputTokens,
+            Integer totalTokens,
+            TokenUsageQuality usageQuality,
+            long latencyMs,
+            TraceRecordStatus status,
+            String errorCode,
+            String errorMessage
+    ) {
+        this(step, callType, provider, requestedModel, resolvedModel, requestSnapshot, responseText,
+                finishReason, providerRequestId, inputTokens, outputTokens, totalTokens, usageQuality,
+                latencyMs, status, errorCode, errorMessage, null, null);
+    }
     public LlmCallRecord {
         Objects.requireNonNull(step, "step must not be null");
         Objects.requireNonNull(callType, "callType must not be null");
@@ -42,6 +68,9 @@ public record LlmCallRecord(
         }
         if (latencyMs < 0) {
             throw new IllegalArgumentException("latencyMs must not be negative");
+        }
+        if (firstTokenLatencyMs != null && firstTokenLatencyMs < 0) {
+            throw new IllegalArgumentException("firstTokenLatencyMs must not be negative");
         }
         validateUsage(inputTokens, outputTokens, totalTokens, usageQuality);
         validateOutcome(status, responseText, errorCode, errorMessage);

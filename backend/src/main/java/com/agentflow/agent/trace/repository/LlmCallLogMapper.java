@@ -24,13 +24,15 @@ public interface LlmCallLogMapper {
                 id, task_id, step_id, call_type, provider, requested_model, resolved_model,
                 request_snapshot, response_text, finish_reason, provider_request_id,
                 input_tokens, output_tokens, total_tokens, usage_quality, latency_ms,
-                status, error_code, error_message, created_at
+                status, error_code, error_message, created_at,
+                first_token_latency_ms, streaming_applied
             ) SELECT
                 #{id}, #{taskId}, #{stepId}, #{callType}, #{provider}, #{requestedModel},
                 #{resolvedModel}, CAST(#{requestSnapshotJson,jdbcType=VARCHAR} AS JSONB),
                 #{responseText}, #{finishReason}, #{providerRequestId}, #{inputTokens},
                 #{outputTokens}, #{totalTokens}, #{usageQuality}, #{latencyMs}, #{status},
-                #{errorCode}, #{errorMessage}, #{createdAt}
+                #{errorCode}, #{errorMessage}, #{createdAt},
+                #{firstTokenLatencyMs,jdbcType=BIGINT}, #{streamingApplied,jdbcType=BOOLEAN}
             WHERE EXISTS (SELECT 1 FROM active_step)
             """)
     int insertCall(LlmCallLogRecord record);
@@ -39,7 +41,8 @@ public interface LlmCallLogMapper {
             SELECT id, task_id, step_id, call_type, provider, requested_model, resolved_model,
                    request_snapshot::text AS request_snapshot_json, response_text,
                    finish_reason, provider_request_id, input_tokens, output_tokens, total_tokens,
-                   usage_quality, latency_ms, status, error_code, error_message, created_at
+                   usage_quality, latency_ms, status, error_code, error_message, created_at,
+                   first_token_latency_ms, streaming_applied
             FROM llm_call_log
             WHERE task_id = #{taskId}
             ORDER BY created_at ASC, id ASC

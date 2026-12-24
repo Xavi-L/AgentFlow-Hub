@@ -73,6 +73,9 @@ public class AgentApp {
     @TableField("retrieval_mode")
     private String retrievalMode;
 
+    @TableField("final_streaming_enabled")
+    private Boolean finalStreamingEnabled;
+
     private String status;
 
     /** Internal extension data. V30 never accepts or returns this field. */
@@ -218,6 +221,10 @@ public class AgentApp {
     public String getRetrievalMode() { return retrievalMode; }
 
     public void setRetrievalMode(String value) { retrievalMode = value; }
+
+    public Boolean getFinalStreamingEnabled() { return finalStreamingEnabled; }
+
+    public void setFinalStreamingEnabled(Boolean value) { finalStreamingEnabled = value; }
 
     public String getStatus() {
         return status;

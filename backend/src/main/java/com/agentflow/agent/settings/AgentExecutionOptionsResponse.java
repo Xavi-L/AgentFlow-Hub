@@ -19,7 +19,8 @@ public record AgentExecutionOptionsResponse(
             String thinkingMode,
             int modelCallTimeoutSeconds,
             String decisionProtocolMode,
-            String retrievalMode
+            String retrievalMode,
+            boolean finalStreamingEnabled
     ) {
         public Defaults(
                 int decisionMaxOutputTokens,
@@ -30,7 +31,7 @@ public record AgentExecutionOptionsResponse(
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
                     thinkingMode, modelCallTimeoutSeconds, AgentExecutionSettingsPolicy.STRICT_JSON,
-                    RetrievalMode.VECTOR_ONLY.name());
+                    RetrievalMode.VECTOR_ONLY.name(), false);
         }
 
         public Defaults(
@@ -43,7 +44,20 @@ public record AgentExecutionOptionsResponse(
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
                     thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode,
-                    RetrievalMode.VECTOR_ONLY.name());
+                    RetrievalMode.VECTOR_ONLY.name(), false);
+        }
+
+        public Defaults(
+                int decisionMaxOutputTokens,
+                Integer finalMaxOutputTokens,
+                String decisionResponseFormat,
+                String thinkingMode,
+                int modelCallTimeoutSeconds,
+                String decisionProtocolMode,
+                String retrievalMode
+        ) {
+            this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
+                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode, retrievalMode, false);
         }
     }
 
@@ -54,7 +68,8 @@ public record AgentExecutionOptionsResponse(
             boolean jsonSchema,
             boolean disableThinking,
             boolean nativeToolCalling,
-            List<String> supportedRetrievalModes
+            List<String> supportedRetrievalModes,
+            boolean streamingSupported
     ) {
         public Capabilities {
             supportedRetrievalModes = supportedRetrievalModes == null
@@ -64,7 +79,7 @@ public record AgentExecutionOptionsResponse(
 
         public Capabilities(boolean jsonObject, boolean jsonSchema, boolean disableThinking) {
             this(jsonObject, jsonSchema, disableThinking, false,
-                    List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name()));
+                    List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name()), true);
         }
 
         public Capabilities(
@@ -74,7 +89,17 @@ public record AgentExecutionOptionsResponse(
                 boolean nativeToolCalling
         ) {
             this(jsonObject, jsonSchema, disableThinking, nativeToolCalling,
-                    List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name()));
+                    List.of(RetrievalMode.VECTOR_ONLY.name(), RetrievalMode.HYBRID_RRF.name()), true);
+        }
+
+        public Capabilities(
+                boolean jsonObject,
+                boolean jsonSchema,
+                boolean disableThinking,
+                boolean nativeToolCalling,
+                List<String> supportedRetrievalModes
+        ) {
+            this(jsonObject, jsonSchema, disableThinking, nativeToolCalling, supportedRetrievalModes, true);
         }
     }
 }

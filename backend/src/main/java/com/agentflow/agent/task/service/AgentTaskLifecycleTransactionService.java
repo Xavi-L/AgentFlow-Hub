@@ -190,12 +190,38 @@ public class AgentTaskLifecycleTransactionService {
         if (affected != 1) {
             return false;
         }
-        appendAnswerChunks(taskId, outcome.finalAnswer());
+        if (!outcome.answerStreamed()) {
+            appendAnswerChunks(taskId, outcome.finalAnswer());
+        }
         eventAppender.append(
                 taskId,
                 TaskEventType.TASK_COMPLETED,
                 terminalPayload(TaskStatus.COMPLETED, outcome.terminationReason().name())
         );
+        return true;
+    }
+
+    /**
+     * Persists one bounded streamed ANSWER_CHUNK inside an independent short transaction.
+     * Verifies the task is still RUNNING and not cancel-requested so no late chunks leak.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean appendStreamedAnswerChunk(long taskId, int chunkIndex, String text) {
+        if (chunkIndex < 0) {
+            throw new IllegalArgumentException("chunkIndex must not be negative");
+        }
+        Objects.requireNonNull(text, "text must not be null");
+        AgentTask task = taskMapper.selectByIdForUpdate(taskId);
+        if (task == null
+                || !TaskStatus.RUNNING.name().equals(task.getStatus())
+                || task.getCancelRequestedAt() != null) {
+            return false;
+        }
+        ObjectNode payload = answerChunk(chunkIndex, text);
+        if (serializedByteSize(payload) > ANSWER_EVENT_MAX_BYTES) {
+            throw new IllegalArgumentException("Streamed ANSWER_CHUNK exceeds 16 KiB limit");
+        }
+        eventAppender.append(taskId, TaskEventType.ANSWER_CHUNK, payload);
         return true;
     }
 

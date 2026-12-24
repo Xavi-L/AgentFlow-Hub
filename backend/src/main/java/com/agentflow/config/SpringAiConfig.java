@@ -7,7 +7,9 @@ import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.http.HttpClient;
 import java.time.Duration;
+import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
@@ -71,6 +73,14 @@ public class SpringAiConfig {
             public Flux<ChatResponse> stream(Prompt prompt) {
                 return defaultModel.stream(prompt);
             }
+
+            @Override
+            public Flux<ChatResponse> stream(Prompt prompt, int timeoutSeconds) {
+                if (timeoutSeconds < 1 || timeoutSeconds > 600) {
+                    throw new IllegalArgumentException("timeoutSeconds must be between 1 and 600");
+                }
+                return buildChatModel(baseUrl, key, Duration.ofSeconds(timeoutSeconds)).stream(prompt);
+            }
         };
     }
 
@@ -81,7 +91,7 @@ public class SpringAiConfig {
                 .completionsPath("/chat/completions")
                 .embeddingsPath("/embeddings")
                 .restClientBuilder(restClientBuilder(timeout))
-                .webClientBuilder(WebClient.builder())
+                .webClientBuilder(webClientBuilder(timeout))
                 .responseErrorHandler(sanitizedResponseErrorHandler())
                 .build();
 
@@ -113,6 +123,13 @@ public class SpringAiConfig {
         requestFactory.setConnectTimeout(timeoutMillis);
         requestFactory.setReadTimeout(timeoutMillis);
         return RestClient.builder().requestFactory(requestFactory);
+    }
+
+    private static WebClient.Builder webClientBuilder(Duration timeout) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(timeout)
+                .build();
+        return WebClient.builder().clientConnector(new JdkClientHttpConnector(httpClient));
     }
 
     private static ResponseErrorHandler sanitizedResponseErrorHandler() {

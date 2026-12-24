@@ -222,6 +222,16 @@ public final class TaskSnapshotAgentExecutor {
             phase(state, TaskPhase.GENERATING);
             state.recorder.appendEvent(event(TaskEventType.FINAL_GENERATION_STARTED,
                     mapper.createObjectNode().put("maxOutputTokens", cap)));
+            boolean streamFinal = state.settings != null && state.settings.effectiveFinalStreamingEnabled();
+            if (streamFinal) {
+                StreamedFinalResult streamed = callStreamingFinalLlm(state, messages, cap, rag);
+                if (streamed.emittedChunkCount() > 0) {
+                    return TaskExecutionOutcome.completedStreamed(streamed.answer(), reason, state.turns,
+                            state.toolCalls, state.usage(), citations(streamed.answer(), rag));
+                }
+                return TaskExecutionOutcome.completed(streamed.answer(), reason, state.turns, state.toolCalls,
+                        state.usage(), citations(streamed.answer(), rag));
+            }
             String answer = callLlm(state, messages, cap, LlmCallType.FINAL_GENERATION, text -> {
                 validateCitations(text, rag);
                 return text;
@@ -410,6 +420,124 @@ public final class TaskSnapshotAgentExecutor {
         return validated;
     }
 
+    private StreamedFinalResult callStreamingFinalLlm(
+            State state,
+            List<LlmMessage> messages,
+            int cap,
+            SnapshotRagResult rag
+    ) {
+        state.boundary();
+        StepHandle step = startStep(state, StepType.LLM_FINAL_GENERATION, "Final answer generation");
+        var model = state.request.executionSnapshot().chatModel();
+        String thinking = state.settings == null ? thinkingMode
+                : "DISABLED".equals(state.settings.thinkingMode()) ? "disabled" : null;
+        Integer timeout = state.settings == null ? null : state.settings.modelCallTimeoutSeconds();
+        LlmChatRequest request = new LlmChatRequest(model.provider(), model.model(), messages,
+                model.temperature(), model.topP(), cap, null, null, thinking, timeout);
+        ObjectNode requestJson = (ObjectNode) mapper.valueToTree(request);
+        long started = System.nanoTime();
+        LlmChatResult result = null;
+        TaskTokenUsage callUsage = null;
+        java.util.concurrent.atomic.AtomicReference<LlmChatResult> observedResult =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<TaskTokenUsage> observedUsage =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean callStarted = new java.util.concurrent.atomic.AtomicBoolean();
+        StreamChunkAggregator aggregator = new StreamChunkAggregator(
+                mapper,
+                (chunkIndex, text) -> {
+                    if (!lifecycle.appendStreamedAnswerChunk(state.request.taskId(), chunkIndex, text)) {
+                        state.boundary();
+                        throw new TaskExecutionAbort("TASK_CANCELLED", "Task cancellation was requested");
+                    }
+                },
+                () -> {
+                    externalCalls.checkCurrentWorkBoundary();
+                    state.boundary();
+                }
+        );
+        try {
+            state.boundary();
+            Instant callDeadline = state.request.deadlineAt();
+            boolean callLimitFirst = timeout != null && clock.instant().plusSeconds(timeout).isBefore(callDeadline);
+            if (callLimitFirst) callDeadline = clock.instant().plusSeconds(timeout);
+            result = externalCalls.call(() -> {
+                state.boundary();
+                callStarted.set(true);
+                LlmChatResult streamed = gateway.streamChat(request, aggregator::accept);
+                aggregator.finish();
+                return streamed;
+            }, callDeadline, clock, state::boundary, returned -> {
+                observedResult.set(returned);
+                if (returned != null) {
+                    TaskTokenUsage usage = measuredUsage(returned, messages, null);
+                    observedUsage.set(usage);
+                    state.account(usage);
+                }
+            }, () -> new TaskExecutionAbort(callLimitFirst ? "AGENT_LLM_TIMEOUT" : "TASK_TIMED_OUT",
+                    callLimitFirst ? "Model call exceeded its time limit" : "Task deadline was exceeded"),
+                    () -> new TaskExecutionAbort("AGENT_EXECUTION_INTERRUPTED", "Task execution was interrupted"));
+            if (result == null) {
+                throw new TaskExecutionAbort("AGENT_LLM_FAILED", "Model call returned no result");
+            }
+            callUsage = observedUsage.get();
+            state.boundary();
+            if (state.usage().totalTokens() > state.request.executionSnapshot().agent().maxTotalTokens()) {
+                throw tokenExhausted();
+            }
+            if ("length".equalsIgnoreCase(result.finishReason())) {
+                throw new TaskExecutionAbort("AGENT_LLM_OUTPUT_LIMIT",
+                        "Model reached its output limit before completing a response");
+            }
+            validateCitations(result.content(), rag);
+            if (result.content().getBytes(StandardCharsets.UTF_8).length > 192 * 1024) {
+                throw new TaskExecutionAbort("AGENT_RESPONSE_LIMIT", "Model response exceeds the bounded output size");
+            }
+        } catch (RuntimeException ex) {
+            result = observedResult.get();
+            callUsage = observedUsage.get();
+            LlmFailureMetadata failureMetadata = ex instanceof LlmGatewayException failure ? failure.metadata() : null;
+            if (!callStarted.get()) {
+                TaskExecutionAbort abort = asAbort(ex, "AGENT_LLM_FAILED", "Model call failed");
+                failStep(state, step, abort);
+                throw abort;
+            }
+            if (callUsage == null) {
+                callUsage = failureMetadata == null ? null : knownUsage(failureMetadata.usage());
+                if (callUsage == null) {
+                    int observedOut = TaskTokenEstimator.textTokens(aggregator.accumulatedText());
+                    callUsage = new TaskTokenUsage(
+                            estimatedInputTokens(messages, null),
+                            Math.max(observedOut, cap),
+                            TokenUsageQuality.ESTIMATED
+                    );
+                }
+                state.account(callUsage);
+            }
+            TaskExecutionAbort abort = asAbort(ex, "AGENT_LLM_FAILED", "Model call failed");
+            state.recorder.recordLlmCall(llmRecord(step, LlmCallType.FINAL_GENERATION, request, requestJson, result,
+                    callUsage, elapsed(started), null, abort, failureMetadata,
+                    result == null ? null : result.firstTokenLatencyMs(), Boolean.TRUE));
+            failStep(state, step, abort);
+            throw abort;
+        }
+        state.recorder.recordLlmCall(llmRecord(step, LlmCallType.FINAL_GENERATION, request, requestJson, result,
+                callUsage, elapsed(started), result.content(), null, null,
+                result.firstTokenLatencyMs(), Boolean.TRUE));
+        ObjectNode summary = mapper.createObjectNode().put("totalTokens", callUsage.totalTokens())
+                .put("usageQuality", callUsage.quality().name())
+                .put("streamingApplied", true)
+                .put("streamedChunkCount", aggregator.emittedChunkCount());
+        if (result.firstTokenLatencyMs() != null) {
+            summary.put("firstTokenLatencyMs", result.firstTokenLatencyMs());
+        }
+        state.recorder.completeStep(step, new StepSummary(summary));
+        state.activeStep = null;
+        return new StreamedFinalResult(result.content(), aggregator.emittedChunkCount());
+    }
+
+    private record StreamedFinalResult(String answer, int emittedChunkCount) { }
+
     private AgentDecision callNativeDecisionLlm(State state, List<LlmMessage> messages,
             List<LlmToolDefinition> nativeTools, int cap, List<AgentToolSpec> allowedTools) {
         state.boundary();
@@ -522,6 +650,14 @@ public final class TaskSnapshotAgentExecutor {
     private LlmCallRecord llmRecord(StepHandle step, LlmCallType type, LlmChatRequest request,
             JsonNode requestJson, LlmChatResult result, TaskTokenUsage usage,
             long latency, String response, TaskExecutionAbort error, LlmFailureMetadata metadata) {
+        return llmRecord(step, type, request, requestJson, result, usage, latency, response, error, metadata,
+                result == null ? null : result.firstTokenLatencyMs(), null);
+    }
+
+    private LlmCallRecord llmRecord(StepHandle step, LlmCallType type, LlmChatRequest request,
+            JsonNode requestJson, LlmChatResult result, TaskTokenUsage usage,
+            long latency, String response, TaskExecutionAbort error, LlmFailureMetadata metadata,
+            Long firstTokenLatencyMs, Boolean streamingApplied) {
         return new LlmCallRecord(step, type, request.modelProvider(), request.modelName(),
                 optional(result != null ? result.resolvedModel() : metadata == null ? null : metadata.resolvedModel(), 128),
                 requestJson, response,
@@ -530,7 +666,8 @@ public final class TaskSnapshotAgentExecutor {
                 usage.inputTokens(), usage.outputTokens(), usage.totalTokens(), usage.quality(),
                 result != null ? result.latencyMs() : metadata == null ? latency : metadata.latencyMs(),
                 error == null ? TraceRecordStatus.SUCCESS : TraceRecordStatus.FAILED,
-                error == null ? null : error.code(), error == null ? null : error.getMessage());
+                error == null ? null : error.code(), error == null ? null : error.getMessage(),
+                firstTokenLatencyMs, streamingApplied);
     }
 
     private SnapshotRagResult restorePersistedRag(TaskExecutionRequest request) {
@@ -1067,6 +1204,8 @@ public final class TaskSnapshotAgentExecutor {
                         "Model returned no usable response content");
                 case TIMEOUT -> new TaskExecutionAbort("AGENT_LLM_TIMEOUT", "Model call exceeded its time limit");
                 case PROVIDER_REJECTED -> new TaskExecutionAbort("AGENT_LLM_REJECTED", "Model service rejected the request");
+                case STREAM_INTERRUPTED -> new TaskExecutionAbort("LLM_STREAM_INTERRUPTED",
+                        "Model response stream was interrupted before completion");
                 default -> new TaskExecutionAbort(fallbackCode, fallbackMessage);
             };
         }

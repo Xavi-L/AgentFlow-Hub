@@ -117,6 +117,16 @@ class AgentConfigurationTest {
         assertThat(hash(inherited)).isNotEqualTo(hash(vectorOnly));
         assertThat(hash(vectorOnly)).isNotEqualTo(hash(hybrid));
         assertThat(hybrid.toExecutionAgent(9, "ACTIVE").getRetrievalMode()).isEqualTo("HYBRID_RRF");
+
+        var streamingOn = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, null, null, Boolean.TRUE),
+                List.of(), List.of());
+        var streamingOff = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, null, null, Boolean.FALSE),
+                List.of(), List.of());
+        assertThat(hash(inherited)).isNotEqualTo(hash(streamingOn));
+        assertThat(hash(streamingOn)).isNotEqualTo(hash(streamingOff));
+        assertThat(streamingOn.toExecutionAgent(9, "ACTIVE").getFinalStreamingEnabled()).isTrue();
     }
 
     private String hash(AgentConfiguration config) { return ConfigCanonicalJson.sha256(json.valueToTree(config)); }

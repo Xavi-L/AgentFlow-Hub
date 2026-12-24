@@ -35,7 +35,7 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
                 new Overrides(agent.getDecisionMaxOutputTokens(), agent.getFinalMaxOutputTokens(),
                         agent.getDecisionResponseFormat(), agent.getThinkingMode(),
                         agent.getModelCallTimeoutSeconds(), agent.getDecisionProtocolMode(),
-                        agent.getRetrievalMode()),
+                        agent.getRetrievalMode(), agent.getFinalStreamingEnabled()),
                 knowledge.stream().map(b -> new KnowledgeBinding(b.getKnowledgeBaseId().toString(), b.getPriority())).toList(),
                 tools.stream().map(b -> new ToolBinding(b.getToolId().toString(), b.getEnabled(), b.getPriority())).toList());
     }
@@ -61,6 +61,7 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
         result.setModelCallTimeoutSeconds(executionSettingsOverrides.modelCallTimeoutSeconds());
         result.setDecisionProtocolMode(executionSettingsOverrides.decisionProtocolMode());
         result.setRetrievalMode(executionSettingsOverrides.retrievalMode());
+        result.setFinalStreamingEnabled(executionSettingsOverrides.finalStreamingEnabled());
         return result;
     }
 
@@ -86,7 +87,8 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
             String thinkingMode,
             Integer modelCallTimeoutSeconds,
             @JsonInclude(JsonInclude.Include.NON_NULL) String decisionProtocolMode,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String retrievalMode
+            @JsonInclude(JsonInclude.Include.NON_NULL) String retrievalMode,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean finalStreamingEnabled
     ) {
         public Overrides(
                 Integer decisionMaxOutputTokens,
@@ -96,7 +98,7 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
                 Integer modelCallTimeoutSeconds
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
-                    thinkingMode, modelCallTimeoutSeconds, null, null);
+                    thinkingMode, modelCallTimeoutSeconds, null, null, null);
         }
 
         public Overrides(
@@ -108,7 +110,20 @@ public record AgentConfiguration(String systemPrompt, Model model, Budgets budge
                 String decisionProtocolMode
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
-                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode, null);
+                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode, null, null);
+        }
+
+        public Overrides(
+                Integer decisionMaxOutputTokens,
+                Integer finalMaxOutputTokens,
+                String decisionResponseFormat,
+                String thinkingMode,
+                Integer modelCallTimeoutSeconds,
+                String decisionProtocolMode,
+                String retrievalMode
+        ) {
+            this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
+                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode, retrievalMode, null);
         }
     }
     public record KnowledgeBinding(String knowledgeBaseId, int priority) { }

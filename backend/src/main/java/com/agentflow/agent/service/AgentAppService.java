@@ -105,6 +105,7 @@ public class AgentAppService {
         agentApp.setModelCallTimeoutSeconds(request.modelCallTimeoutSeconds());
         agentApp.setDecisionProtocolMode(request.decisionProtocolMode());
         agentApp.setRetrievalMode(request.retrievalMode());
+        agentApp.setFinalStreamingEnabled(request.finalStreamingEnabled());
         settingsPolicy.resolve(agentApp);
         agentApp.setStatus(ACTIVE_STATUS);
         // config remains null in the insert model so PostgreSQL applies its '{}'::jsonb default.
@@ -204,6 +205,8 @@ public class AgentAppService {
                 ? request.decisionProtocolMode() : current.getDecisionProtocolMode();
         String updatedRetrievalMode = request.retrievalModePresent()
                 ? request.retrievalMode() : current.getRetrievalMode();
+        Boolean updatedFinalStreamingEnabled = request.finalStreamingEnabledPresent()
+                ? request.finalStreamingEnabled() : current.getFinalStreamingEnabled();
 
         if (updatedMaxToolCalls >= updatedMaxSteps) {
             throw invalid("maxToolCalls must be less than maxSteps");
@@ -220,6 +223,7 @@ public class AgentAppService {
         candidate.setModelCallTimeoutSeconds(updatedModelCallTimeoutSeconds);
         candidate.setDecisionProtocolMode(updatedDecisionProtocolMode);
         candidate.setRetrievalMode(updatedRetrievalMode);
+        candidate.setFinalStreamingEnabled(updatedFinalStreamingEnabled);
         settingsPolicy.resolve(candidate);
 
         if (sameConfig(
@@ -241,7 +245,8 @@ public class AgentAppService {
                 && Objects.equals(current.getThinkingMode(), updatedThinkingMode)
                 && Objects.equals(current.getModelCallTimeoutSeconds(), updatedModelCallTimeoutSeconds)
                 && Objects.equals(current.getDecisionProtocolMode(), updatedDecisionProtocolMode)
-                && Objects.equals(current.getRetrievalMode(), updatedRetrievalMode)) {
+                && Objects.equals(current.getRetrievalMode(), updatedRetrievalMode)
+                && Objects.equals(current.getFinalStreamingEnabled(), updatedFinalStreamingEnabled)) {
             return AgentAppResponse.from(current);
         }
 
@@ -263,6 +268,7 @@ public class AgentAppService {
         current.setModelCallTimeoutSeconds(updatedModelCallTimeoutSeconds);
         current.setDecisionProtocolMode(updatedDecisionProtocolMode);
         current.setRetrievalMode(updatedRetrievalMode);
+        current.setFinalStreamingEnabled(updatedFinalStreamingEnabled);
         current.setUpdatedAt(OffsetDateTime.now());
 
         int affectedRows = agentAppMapper.updateConfigOwned(agentId, currentUser.id(), current);

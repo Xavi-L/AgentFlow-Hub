@@ -473,6 +473,55 @@ class SpringAiOpenAiCompatibleLlmGatewayHttpTest {
         return request("request-model-a", "0.2", "0.8", 1024);
     }
 
+    @Test
+    void shouldStreamFinalDeltasWithIncludeUsageAndMeasureFirstTokenLatency() throws Exception {
+        try (LocalChatStub stub = new LocalChatStub()) {
+            String sseBody = ""
+                    + "data: {\"id\":\"chatcmpl-stream-1\",\"object\":\"chat.completion.chunk\",\"created\":1788220800,\"model\":\"resolved-stream-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"第一段\"},\"finish_reason\":null}]}\n\n"
+                    + "data: {\"id\":\"chatcmpl-stream-1\",\"object\":\"chat.completion.chunk\",\"created\":1788220800,\"model\":\"resolved-stream-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"第二段 [S1]\"},\"finish_reason\":null}]}\n\n"
+                    + "data: {\"id\":\"chatcmpl-stream-1\",\"object\":\"chat.completion.chunk\",\"created\":1788220800,\"model\":\"resolved-stream-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+                    + "data: {\"id\":\"chatcmpl-stream-1\",\"object\":\"chat.completion.chunk\",\"created\":1788220800,\"model\":\"resolved-stream-model\",\"choices\":[],\"usage\":{\"prompt_tokens\":31,\"completion_tokens\":9,\"total_tokens\":40}}\n\n"
+                    + "data: [DONE]\n\n";
+            stub.respondSse(200, sseBody, Duration.ZERO);
+            LlmGateway gateway = gateway(stub.baseUrl(), "stream-secret", Duration.ofSeconds(3));
+            java.util.ArrayList<String> deltas = new java.util.ArrayList<>();
+
+            LlmChatResult result = gateway.streamChat(request(), deltas::add);
+
+            JsonNode sent = OBJECT_MAPPER.readTree(stub.capturedRequest().body());
+            assertThat(sent.path("stream").booleanValue()).isTrue();
+            assertThat(sent.path("stream_options").path("include_usage").booleanValue()).isTrue();
+            assertThat(deltas).containsExactly("第一段", "第二段 [S1]");
+            assertThat(result.content()).isEqualTo("第一段第二段 [S1]");
+            assertThat(result.resolvedModel()).isEqualTo("resolved-stream-model");
+            assertThat(result.finishReason()).isEqualTo("stop");
+            assertThat(result.usage()).isEqualTo(LlmTokenUsage.known(31, 9, 40));
+            assertThat(result.providerRequestId()).isEqualTo("chatcmpl-stream-1");
+            assertThat(result.firstTokenLatencyMs()).isNotNull().isGreaterThanOrEqualTo(0L);
+        }
+    }
+
+    @Test
+    void shouldReturnUnknownUsageWhenStreamOmitsUsageAndFailStreamInterruptedOnPrematureEof() throws Exception {
+        try (LocalChatStub stub = new LocalChatStub()) {
+            String noUsageSse = ""
+                    + "data: {\"id\":\"chatcmpl-stream-2\",\"object\":\"chat.completion.chunk\",\"created\":1788220800,\"model\":\"resolved-stream-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"完整回复\"},\"finish_reason\":\"stop\"}]}\n\n"
+                    + "data: [DONE]\n\n";
+            stub.respondSse(200, noUsageSse, Duration.ZERO);
+            LlmGateway gateway = gateway(stub.baseUrl(), "", Duration.ofSeconds(3));
+            LlmChatResult noUsage = gateway.streamChat(request(), delta -> { });
+            assertThat(noUsage.usage().known()).isFalse();
+            assertThat(noUsage.content()).isEqualTo("完整回复");
+
+            String truncatedSse = ""
+                    + "data: {\"id\":\"chatcmpl-stream-3\",\"object\":\"chat.completion.chunk\",\"created\":1788220800,\"model\":\"resolved-stream-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"半截输出\"},\"finish_reason\":null}]}\n\n";
+            stub.respondSse(200, truncatedSse, Duration.ZERO);
+            assertThatThrownBy(() -> gateway.streamChat(request(), delta -> { }))
+                    .isInstanceOfSatisfying(LlmGatewayException.class, ex ->
+                            assertThat(ex.failureType()).isEqualTo(LlmFailureType.STREAM_INTERRUPTED));
+        }
+    }
+
     private static LlmChatRequest structuredRequest() throws IOException {
         JsonNode schema = OBJECT_MAPPER.readTree("""
                 {
@@ -527,7 +576,10 @@ class SpringAiOpenAiCompatibleLlmGatewayHttpTest {
                 """.formatted(usage);
     }
 
-    private record StubResponse(int status, String body, Duration delay) {
+    private record StubResponse(int status, String body, Duration delay, String contentType) {
+        private StubResponse(int status, String body, Duration delay) {
+            this(status, body, delay, "application/json");
+        }
     }
 
     private record CapturedRequest(String method, String path, Map<String, List<String>> headers, String body) {
@@ -561,6 +613,10 @@ class SpringAiOpenAiCompatibleLlmGatewayHttpTest {
 
         private void respond(int status, String body, Duration delay) {
             response.set(new StubResponse(status, body, delay));
+        }
+
+        private void respondSse(int status, String body, Duration delay) {
+            response.set(new StubResponse(status, body, delay, "text/event-stream"));
         }
 
         private String baseUrl() {
@@ -602,7 +658,7 @@ class SpringAiOpenAiCompatibleLlmGatewayHttpTest {
             }
 
             byte[] body = configured.body().getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.getResponseHeaders().set("Content-Type", configured.contentType());
             try {
                 exchange.sendResponseHeaders(configured.status(), body.length);
                 exchange.getResponseBody().write(body);

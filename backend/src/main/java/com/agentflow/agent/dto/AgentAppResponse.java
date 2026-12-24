@@ -28,14 +28,15 @@ public record AgentAppResponse(
         @JsonInclude(JsonInclude.Include.ALWAYS) String thinkingMode,
         @JsonInclude(JsonInclude.Include.ALWAYS) Integer modelCallTimeoutSeconds,
         @JsonInclude(JsonInclude.Include.ALWAYS) String decisionProtocolMode,
-        @JsonInclude(JsonInclude.Include.ALWAYS) String retrievalMode
+        @JsonInclude(JsonInclude.Include.ALWAYS) String retrievalMode,
+        @JsonInclude(JsonInclude.Include.ALWAYS) Boolean finalStreamingEnabled
 ) {
     /** Existing direct callers inherit the deployment settings. */
     public AgentAppResponse(String id, String name, String description, String systemPrompt, String modelProvider,
             String modelName, BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
             Integer maxTokens, Integer timeoutSeconds, String status, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
         this(id, name, description, systemPrompt, modelProvider, modelName, temperature, topP, maxSteps,
-                maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, null, null, null, null, null, null, null);
+                maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, null, null, null, null, null, null, null, null);
     }
 
     /** Source compatibility for V51 callers before decisionProtocolMode existed. */
@@ -46,7 +47,7 @@ public record AgentAppResponse(
             String thinkingMode, Integer modelCallTimeoutSeconds) {
         this(id, name, description, systemPrompt, modelProvider, modelName, temperature, topP, maxSteps,
                 maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, decisionMaxOutputTokens,
-                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null, null);
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null, null, null);
     }
 
     /** Source compatibility for V1.1/V1.2 callers before retrievalMode existed. */
@@ -58,7 +59,19 @@ public record AgentAppResponse(
         this(id, name, description, systemPrompt, modelProvider, modelName, temperature, topP, maxSteps,
                 maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, decisionMaxOutputTokens,
                 finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
-                decisionProtocolMode, null);
+                decisionProtocolMode, null, null);
+    }
+
+    /** Source compatibility for V1.3-A callers before finalStreamingEnabled existed. */
+    public AgentAppResponse(String id, String name, String description, String systemPrompt, String modelProvider,
+            String modelName, BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
+            Integer maxTokens, Integer timeoutSeconds, String status, OffsetDateTime createdAt, OffsetDateTime updatedAt,
+            Integer decisionMaxOutputTokens, Integer finalMaxOutputTokens, String decisionResponseFormat,
+            String thinkingMode, Integer modelCallTimeoutSeconds, String decisionProtocolMode, String retrievalMode) {
+        this(id, name, description, systemPrompt, modelProvider, modelName, temperature, topP, maxSteps,
+                maxToolCalls, maxTokens, timeoutSeconds, status, createdAt, updatedAt, decisionMaxOutputTokens,
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
+                decisionProtocolMode, retrievalMode, null);
     }
 
     public static AgentAppResponse from(AgentApp agentApp) {
@@ -84,7 +97,8 @@ public record AgentAppResponse(
                 agentApp.getThinkingMode(),
                 agentApp.getModelCallTimeoutSeconds(),
                 agentApp.getDecisionProtocolMode(),
-                agentApp.getRetrievalMode()
+                agentApp.getRetrievalMode(),
+                agentApp.getFinalStreamingEnabled()
         );
     }
 

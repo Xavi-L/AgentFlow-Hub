@@ -161,6 +161,24 @@ describe('task runtime recovery', () => {
     expect(runtime.state.citations).toEqual([])
   })
 
+  it('discards uncertified streaming draft immediately when TASK_FAILED arrives after ANSWER_CHUNK', async () => {
+    const failed = { ...task('4', 'FAILED'), terminationReason: 'SYSTEM_ERROR', errorCode: 'AGENT_INVALID_CITATION', finalAnswer: null }
+    const failedEvent = event('4', 'TASK_FAILED', { status: 'FAILED', terminationReason: 'SYSTEM_ERROR', errorCode: 'AGENT_INVALID_CITATION' })
+    const failedTrace = trace([created, started, chunk, failedEvent], failed)
+    const getTrace = vi.fn().mockResolvedValueOnce(trace()).mockResolvedValue(failedTrace)
+    const stream = vi.fn(async (options: StreamOptions) => {
+      options.onOpen()
+      options.onEvent(failedEvent)
+    })
+    const runtime = make({ api: { getTrace, getTask: vi.fn().mockResolvedValue(failed), cancelTask: vi.fn() }, stream })
+    await runtime.open(ID)
+    await vi.waitFor(() => expect(runtime.state.settled).toBe(true))
+    expect(runtime.state.task?.status).toBe('FAILED')
+    expect(runtime.state.task?.errorCode).toBe('AGENT_INVALID_CITATION')
+    expect(runtime.state.answer).toBe('')
+    expect(runtime.state.citations).toEqual([])
+  })
+
   it('rejects conflicting terminal GET and Trace without marking convergence complete', async () => {
     const final = { ...task('5', 'COMPLETED'), finalAnswer: 'GET answer' }
     const finalEvents = [created, started, chunk, event('4', 'ANSWER_CHUNK', { chunkIndex: 1, text: ' stream' }), terminal]

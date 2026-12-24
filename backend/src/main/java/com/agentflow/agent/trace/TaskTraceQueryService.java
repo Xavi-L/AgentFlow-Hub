@@ -259,7 +259,8 @@ public class TaskTraceQueryService {
                     row.getResolvedModel(), parseRequiredJson(row.getRequestSnapshotJson(), "llm request snapshot"),
                     row.getResponseText(), row.getFinishReason(), row.getProviderRequestId(),
                     row.getInputTokens(), row.getOutputTokens(), row.getTotalTokens(), row.getUsageQuality(),
-                    row.getLatencyMs(), row.getStatus(), row.getErrorCode(), row.getErrorMessage(), row.getCreatedAt()
+                    row.getLatencyMs(), row.getStatus(), row.getErrorCode(), row.getErrorMessage(), row.getCreatedAt(),
+                    row.getFirstTokenLatencyMs(), row.getStreamingApplied()
             );
             grouped.computeIfAbsent(row.getStepId(), ignored -> new ArrayList<>()).add(view);
         }

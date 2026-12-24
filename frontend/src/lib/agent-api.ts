@@ -14,18 +14,20 @@ export interface AgentExecutionOverrides {
   decisionResponseFormat: DecisionResponseFormat | null; thinkingMode: ThinkingMode | null
   modelCallTimeoutSeconds: number | null; decisionProtocolMode: DecisionProtocolMode | null
   retrievalMode?: RetrievalMode | null
+  finalStreamingEnabled?: boolean | null
 }
 export interface AgentExecutionOptions {
   policyVersion: 'agent-execution-policy-v1'; modelName: string
   defaults: { decisionMaxOutputTokens: number; finalMaxOutputTokens: number | null
     decisionResponseFormat: DecisionResponseFormat; thinkingMode: ThinkingMode; modelCallTimeoutSeconds: number
-    decisionProtocolMode: DecisionProtocolMode; retrievalMode?: RetrievalMode }
+    decisionProtocolMode: DecisionProtocolMode; retrievalMode?: RetrievalMode
+    finalStreamingEnabled?: boolean }
   limits: { maxOutputTokens: number; maxModelCallTimeoutSeconds: number }
   capabilities: { jsonObject: boolean; jsonSchema: boolean; disableThinking: boolean; nativeToolCalling: boolean
-    supportedRetrievalModes?: RetrievalMode[] }
+    supportedRetrievalModes?: RetrievalMode[]; streamingSupported?: boolean }
 }
 const advancedNumbers = ['decisionMaxOutputTokens', 'finalMaxOutputTokens', 'modelCallTimeoutSeconds'] as const
-const advancedKeys = [...advancedNumbers, 'decisionResponseFormat', 'thinkingMode', 'decisionProtocolMode', 'retrievalMode'] as const
+const advancedKeys = [...advancedNumbers, 'decisionResponseFormat', 'thinkingMode', 'decisionProtocolMode', 'retrievalMode', 'finalStreamingEnabled'] as const
 const formats = ['PROMPT_ONLY', 'JSON_OBJECT', 'JSON_SCHEMA'] as const
 const thinkingModes = ['PROVIDER_DEFAULT', 'DISABLED'] as const
 const decisionProtocolModes = ['STRICT_JSON', 'NATIVE_TOOL_CALL'] as const
@@ -52,6 +54,7 @@ export interface AgentDraft {
   decisionResponseFormat: '' | DecisionResponseFormat; thinkingMode: '' | ThinkingMode
   decisionProtocolMode: '' | DecisionProtocolMode
   retrievalMode: '' | RetrievalMode
+  finalStreamingEnabled: '' | 'true' | 'false'
 }
 export interface KnowledgeBindings { knowledgeBaseIds: string[] }
 export interface ToolBindings { toolIds: string[] }
@@ -67,7 +70,7 @@ export function defaultAgentDraft(): AgentDraft {
   return { name: '', description: '', systemPrompt: '', modelName: '', temperature: '0.2', topP: '0.8',
     maxSteps: '6', maxToolCalls: '4', maxTokens: '8000', timeoutSeconds: '120',
     decisionMaxOutputTokens: '', finalMaxOutputTokens: '', decisionResponseFormat: '', thinkingMode: '',
-    modelCallTimeoutSeconds: '', decisionProtocolMode: '', retrievalMode: '' }
+    modelCallTimeoutSeconds: '', decisionProtocolMode: '', retrievalMode: '', finalStreamingEnabled: '' }
 }
 
 /** New fields inherit when restoring a draft saved before advanced settings existed. */
@@ -84,7 +87,8 @@ export function draftFromAgent(agent: AgentConfig): AgentDraft {
     finalMaxOutputTokens: agent.finalMaxOutputTokens == null ? '' : String(agent.finalMaxOutputTokens),
     modelCallTimeoutSeconds: agent.modelCallTimeoutSeconds == null ? '' : String(agent.modelCallTimeoutSeconds),
     decisionResponseFormat: agent.decisionResponseFormat ?? '', thinkingMode: agent.thinkingMode ?? '',
-    decisionProtocolMode: agent.decisionProtocolMode ?? '', retrievalMode: agent.retrievalMode ?? '' }
+    decisionProtocolMode: agent.decisionProtocolMode ?? '', retrievalMode: agent.retrievalMode ?? '',
+    finalStreamingEnabled: agent.finalStreamingEnabled == null ? '' : String(agent.finalStreamingEnabled) as 'true' | 'false' }
 }
 
 function decimalInput(value: string, min: number, max: number, exclusiveMin = false): boolean {
@@ -107,6 +111,7 @@ export function validateAgentAdvancedDraft(draft: AgentDraft, options?: AgentExe
   if (draft.thinkingMode !== '' && !thinkingModes.includes(draft.thinkingMode)) return '请选择受支持的思考策略或继承默认'
   if (draft.decisionProtocolMode !== '' && !decisionProtocolModes.includes(draft.decisionProtocolMode)) return '请选择受支持的决策协议模式或继承默认'
   if (draft.retrievalMode !== '' && !retrievalModes.includes(draft.retrievalMode)) return '请选择受支持的检索模式或继承默认'
+  if (!['', 'true', 'false'].includes(draft.finalStreamingEnabled)) return '请选择流式最终生成开关或继承默认'
   if (draft.finalMaxOutputTokens.trim() && Number(draft.finalMaxOutputTokens) < finalAnswerReserve(Number(draft.maxTokens))) {
     return `最终回答输出上限不能低于最终回答预留预算 ${finalAnswerReserve(Number(draft.maxTokens))} tokens`
   }
@@ -124,6 +129,7 @@ export function validateAgentAdvancedDraft(draft: AgentDraft, options?: AgentExe
   if (draft.decisionProtocolMode === 'NATIVE_TOOL_CALL' && !options.capabilities.nativeToolCalling) return '当前模型未验证原生 Tool Calling 能力，请明确选择严格 JSON 或继承默认'
   const supportedRetrieval = options.capabilities.supportedRetrievalModes ?? ['VECTOR_ONLY', 'HYBRID_RRF']
   if (draft.retrievalMode !== '' && !supportedRetrieval.includes(draft.retrievalMode)) return '当前部署未启用 Rerank，暂不支持 Hybrid + Rerank 检索模式'
+  if (draft.finalStreamingEnabled === 'true' && options.capabilities.streamingSupported === false) return '当前部署暂不支持流式最终生成'
   return ''
 }
 
@@ -154,7 +160,8 @@ export function buildAgentConfig(draft: AgentDraft): AgentConfig {
     decisionResponseFormat: draft.decisionResponseFormat || null, thinkingMode: draft.thinkingMode || null,
     modelCallTimeoutSeconds: draft.modelCallTimeoutSeconds.trim() ? Number(draft.modelCallTimeoutSeconds) : null,
     decisionProtocolMode: draft.decisionProtocolMode || null,
-    retrievalMode: draft.retrievalMode || null }
+    retrievalMode: draft.retrievalMode || null,
+    finalStreamingEnabled: draft.finalStreamingEnabled === '' ? null : draft.finalStreamingEnabled === 'true' }
 }
 
 /** Compare only the submitted public config after the server's documented text normalization. */
@@ -219,7 +226,8 @@ function detail(value: AgentDetail): void {
     || (value.decisionResponseFormat !== null && !formats.includes(value.decisionResponseFormat))
     || (value.thinkingMode !== null && !thinkingModes.includes(value.thinkingMode))
     || (value.decisionProtocolMode !== null && !decisionProtocolModes.includes(value.decisionProtocolMode))
-    || (value.retrievalMode !== null && value.retrievalMode !== undefined && !retrievalModes.includes(value.retrievalMode))) throw new Error('Invalid Agent execution options')
+    || (value.retrievalMode !== null && value.retrievalMode !== undefined && !retrievalModes.includes(value.retrievalMode))
+    || (value.finalStreamingEnabled !== null && value.finalStreamingEnabled !== undefined && typeof value.finalStreamingEnabled !== 'boolean')) throw new Error('Invalid Agent execution options')
   if (value.modelProvider !== AGENT_PROVIDER || typeof value.systemPrompt !== 'string'
     || ['temperature', 'topP', 'maxSteps', 'maxToolCalls', 'maxTokens', 'timeoutSeconds']
       .some(key => typeof value[key as keyof AgentConfig] !== 'number')
@@ -260,8 +268,10 @@ function executionOptions(value: AgentExecutionOptions, modelName: string): void
   if (value.defaults.finalMaxOutputTokens === undefined) value.defaults.finalMaxOutputTokens = null
   if (value.defaults.decisionProtocolMode === undefined) value.defaults.decisionProtocolMode = 'STRICT_JSON'
   if (value.defaults.retrievalMode === undefined) value.defaults.retrievalMode = 'VECTOR_ONLY'
+  if (value.defaults.finalStreamingEnabled === undefined) value.defaults.finalStreamingEnabled = false
   if (value.capabilities.nativeToolCalling === undefined) value.capabilities.nativeToolCalling = false
   if (value.capabilities.supportedRetrievalModes === undefined) value.capabilities.supportedRetrievalModes = ['VECTOR_ONLY', 'HYBRID_RRF']
+  if (value.capabilities.streamingSupported === undefined) value.capabilities.streamingSupported = true
   const positive = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
   if (![value.limits.maxOutputTokens, value.limits.maxModelCallTimeoutSeconds, value.defaults.decisionMaxOutputTokens, value.defaults.modelCallTimeoutSeconds].every(positive)
     || (value.defaults.finalMaxOutputTokens !== null && !positive(value.defaults.finalMaxOutputTokens))
@@ -271,6 +281,8 @@ function executionOptions(value: AgentExecutionOptions, modelName: string): void
     || !formats.includes(value.defaults.decisionResponseFormat) || !thinkingModes.includes(value.defaults.thinkingMode)
     || !decisionProtocolModes.includes(value.defaults.decisionProtocolMode)
     || !retrievalModes.includes(value.defaults.retrievalMode)
+    || typeof value.defaults.finalStreamingEnabled !== 'boolean'
+    || typeof value.capabilities.streamingSupported !== 'boolean'
     || !Array.isArray(value.capabilities.supportedRetrievalModes)
     || !value.capabilities.supportedRetrievalModes.every(mode => retrievalModes.includes(mode))
     || !value.capabilities.supportedRetrievalModes.includes(value.defaults.retrievalMode)

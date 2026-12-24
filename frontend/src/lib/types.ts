@@ -117,6 +117,7 @@ export interface TraceLlmCall {
   requestSnapshot: Json; responseText: string | null; finishReason: string | null; providerRequestId: string | null
   inputTokens: number | null; outputTokens: number | null; totalTokens: number | null; usageQuality: string
   latencyMs: number | Decimal; status: string; errorCode: string | null; errorMessage: string | null; createdAt: string
+  firstTokenLatencyMs?: number | Decimal | null; streamingApplied?: boolean | null
 }
 export interface TraceRagHit {
   id: Decimal; rankNo: number; citationId: string; chunkIdSnapshot: Decimal; documentIdSnapshot: Decimal

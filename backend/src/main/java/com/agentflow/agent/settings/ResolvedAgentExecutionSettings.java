@@ -15,9 +15,10 @@ public record ResolvedAgentExecutionSettings(
         int modelCallTimeoutSeconds,
         Map<String, String> sources,
         @JsonInclude(JsonInclude.Include.NON_NULL) String decisionProtocolMode,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String retrievalMode
+        @JsonInclude(JsonInclude.Include.NON_NULL) String retrievalMode,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean finalStreamingEnabled
 ) {
-    /** Historical v2 snapshots before V1.1-A had no decisionProtocolMode or retrievalMode fields. */
+    /** Historical v2 snapshots before V1.1-A had no V1.1+ fields. */
     public ResolvedAgentExecutionSettings(
             String policyVersion,
             int decisionMaxOutputTokens,
@@ -28,10 +29,11 @@ public record ResolvedAgentExecutionSettings(
             Map<String, String> sources
     ) {
         this(policyVersion, decisionMaxOutputTokens, finalMaxOutputTokens,
-                decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, sources, null, null);
+                decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, sources,
+                null, null, null);
     }
 
-    /** Backward-compatible V1.1/V1.2 constructor before retrievalMode existed. */
+    /** Backward-compatible V1.1/V1.2 constructor. */
     public ResolvedAgentExecutionSettings(
             String policyVersion,
             int decisionMaxOutputTokens,
@@ -44,7 +46,24 @@ public record ResolvedAgentExecutionSettings(
     ) {
         this(policyVersion, decisionMaxOutputTokens, finalMaxOutputTokens,
                 decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, sources,
-                decisionProtocolMode, null);
+                decisionProtocolMode, null, null);
+    }
+
+    /** Backward-compatible V1.3-A constructor. */
+    public ResolvedAgentExecutionSettings(
+            String policyVersion,
+            int decisionMaxOutputTokens,
+            int finalMaxOutputTokens,
+            String decisionResponseFormat,
+            String thinkingMode,
+            int modelCallTimeoutSeconds,
+            Map<String, String> sources,
+            String decisionProtocolMode,
+            String retrievalMode
+    ) {
+        this(policyVersion, decisionMaxOutputTokens, finalMaxOutputTokens,
+                decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, sources,
+                decisionProtocolMode, retrievalMode, null);
     }
 
     public ResolvedAgentExecutionSettings {
@@ -64,5 +83,9 @@ public record ResolvedAgentExecutionSettings(
         return retrievalMode == null || retrievalMode.isBlank()
                 ? RetrievalMode.VECTOR_ONLY.name()
                 : retrievalMode;
+    }
+
+    public boolean effectiveFinalStreamingEnabled() {
+        return Boolean.TRUE.equals(finalStreamingEnabled);
     }
 }

@@ -109,6 +109,8 @@ agentflow:
       decision-protocol-mode: ${AGENTFLOW_TASK_DECISION_PROTOCOL_MODE:STRICT_JSON}
       # V1.3-A default retrieval mode (VECTOR_ONLY, HYBRID_RRF, or HYBRID_RRF_RERANK).
       retrieval-mode: ${AGENTFLOW_TASK_RETRIEVAL_MODE:VECTOR_ONLY}
+      # V1.3-B default final-answer streaming toggle (applies only to LLM_FINAL_GENERATION).
+      final-streaming-enabled: ${AGENTFLOW_TASK_FINAL_STREAMING_ENABLED:false}
       # Inherited final output cap (1..16384); empty uses the task's frozen final reserve.
       final-max-output-tokens: ${AGENTFLOW_TASK_FINAL_MAX_OUTPUT_TOKENS:}
       # V1.1-B deterministic sliding-window bounds for multi-turn conversation history.

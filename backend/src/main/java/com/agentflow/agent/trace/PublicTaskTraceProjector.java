@@ -137,10 +137,10 @@ public class PublicTaskTraceProjector {
         if (snapshot.path("executionSettings").isObject()) {
             ObjectNode settings = pick(snapshot.path("executionSettings"), "policyVersion", "decisionMaxOutputTokens",
                     "finalMaxOutputTokens", "decisionResponseFormat", "thinkingMode", "modelCallTimeoutSeconds",
-                    "decisionProtocolMode", "retrievalMode");
+                    "decisionProtocolMode", "retrievalMode", "finalStreamingEnabled");
             settings.set("sources", pick(snapshot.path("executionSettings").path("sources"),
                     "decisionMaxOutputTokens", "finalMaxOutputTokens", "decisionResponseFormat", "thinkingMode",
-                    "modelCallTimeoutSeconds", "decisionProtocolMode", "retrievalMode"));
+                    "modelCallTimeoutSeconds", "decisionProtocolMode", "retrievalMode", "finalStreamingEnabled"));
             result.set("executionSettings", settings);
         }
         ObjectNode retrieval = pick(snapshot.path("retrieval"), "topK", "similarityThreshold", "useRerank", "retrievalMode");

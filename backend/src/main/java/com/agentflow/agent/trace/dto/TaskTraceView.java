@@ -80,8 +80,35 @@ public record TaskTraceView(
             String status,
             String errorCode,
             String errorMessage,
-            OffsetDateTime createdAt
+            OffsetDateTime createdAt,
+            Long firstTokenLatencyMs,
+            Boolean streamingApplied
     ) {
+        public LlmCall(
+                long id,
+                String callType,
+                String provider,
+                String requestedModel,
+                String resolvedModel,
+                JsonNode requestSnapshot,
+                String responseText,
+                String finishReason,
+                String providerRequestId,
+                Integer inputTokens,
+                Integer outputTokens,
+                Integer totalTokens,
+                String usageQuality,
+                long latencyMs,
+                String status,
+                String errorCode,
+                String errorMessage,
+                OffsetDateTime createdAt
+        ) {
+            this(id, callType, provider, requestedModel, resolvedModel, requestSnapshot, responseText,
+                    finishReason, providerRequestId, inputTokens, outputTokens, totalTokens, usageQuality,
+                    latencyMs, status, errorCode, errorMessage, createdAt, null, null);
+        }
+
         public LlmCall {
             requestSnapshot = copyJson(requestSnapshot, "requestSnapshot");
         }

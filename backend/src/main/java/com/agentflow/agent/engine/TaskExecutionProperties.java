@@ -30,6 +30,7 @@ public class TaskExecutionProperties {
     private boolean providerThinkingDisabled;
     private String decisionProtocolMode = "STRICT_JSON";
     private String retrievalMode = "VECTOR_ONLY";
+    private boolean finalStreamingEnabled;
     @Min(1)
     @Max(16384)
     private Integer finalMaxOutputTokens;
@@ -61,6 +62,14 @@ public class TaskExecutionProperties {
 
     public void setRetrievalMode(String retrievalMode) {
         this.retrievalMode = retrievalMode;
+    }
+
+    public boolean isFinalStreamingEnabled() {
+        return finalStreamingEnabled;
+    }
+
+    public void setFinalStreamingEnabled(boolean finalStreamingEnabled) {
+        this.finalStreamingEnabled = finalStreamingEnabled;
     }
 
     public String getDecisionProtocolMode() {
