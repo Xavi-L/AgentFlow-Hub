@@ -20,7 +20,8 @@ public record AgentExecutionOptionsResponse(
             int modelCallTimeoutSeconds,
             String decisionProtocolMode,
             String retrievalMode,
-            boolean finalStreamingEnabled
+            boolean finalStreamingEnabled,
+            boolean decisionRepairEnabled
     ) {
         public Defaults(
                 int decisionMaxOutputTokens,
@@ -31,7 +32,7 @@ public record AgentExecutionOptionsResponse(
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
                     thinkingMode, modelCallTimeoutSeconds, AgentExecutionSettingsPolicy.STRICT_JSON,
-                    RetrievalMode.VECTOR_ONLY.name(), false);
+                    RetrievalMode.VECTOR_ONLY.name(), false, false);
         }
 
         public Defaults(
@@ -44,7 +45,7 @@ public record AgentExecutionOptionsResponse(
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
                     thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode,
-                    RetrievalMode.VECTOR_ONLY.name(), false);
+                    RetrievalMode.VECTOR_ONLY.name(), false, false);
         }
 
         public Defaults(
@@ -57,7 +58,22 @@ public record AgentExecutionOptionsResponse(
                 String retrievalMode
         ) {
             this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
-                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode, retrievalMode, false);
+                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode, retrievalMode, false, false);
+        }
+
+        public Defaults(
+                int decisionMaxOutputTokens,
+                Integer finalMaxOutputTokens,
+                String decisionResponseFormat,
+                String thinkingMode,
+                int modelCallTimeoutSeconds,
+                String decisionProtocolMode,
+                String retrievalMode,
+                boolean finalStreamingEnabled
+        ) {
+            this(decisionMaxOutputTokens, finalMaxOutputTokens, decisionResponseFormat,
+                    thinkingMode, modelCallTimeoutSeconds, decisionProtocolMode, retrievalMode,
+                    finalStreamingEnabled, false);
         }
     }
 

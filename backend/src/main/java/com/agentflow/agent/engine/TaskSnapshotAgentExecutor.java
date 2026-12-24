@@ -192,8 +192,9 @@ public final class TaskSnapshotAgentExecutor {
                     int cap = outputCap(state, messages, finalInput + request.finalTokenReserve(),
                             desiredDecisionCap, state.decisionResponseSchema);
                     phase(state, TaskPhase.DECIDING);
-                    decision = callLlm(state, messages, cap, LlmCallType.DECISION,
-                            text -> parser.parse(text, allowedTools));
+                    decision = callStrictDecisionWithOptionalRepair(
+                            state, messages, cap, finalInput + request.finalTokenReserve(),
+                            desiredDecisionCap, allowedTools);
                 }
                 if (decision instanceof FinalAnswerDecision finish) {
                     plan = finish.answerPlan();
@@ -319,13 +320,70 @@ public final class TaskSnapshotAgentExecutor {
                 result == null ? null : result.rerankLatencyMs());
     }
 
+    private AgentDecision callStrictDecisionWithOptionalRepair(
+            State state,
+            List<LlmMessage> messages,
+            int cap,
+            int reservedForFinal,
+            int desiredDecisionCap,
+            List<AgentToolSpec> allowedTools
+    ) {
+        java.util.concurrent.atomic.AtomicReference<String> malformedOutput =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            return callLlm(state, messages, cap, LlmCallType.DECISION, text -> {
+                if (text.getBytes(StandardCharsets.UTF_8).length > 192 * 1024) {
+                    throw new TaskExecutionAbort("AGENT_RESPONSE_LIMIT", "Model response exceeds the bounded output size");
+                }
+                try {
+                    return parser.parse(text, allowedTools);
+                } catch (AgentExecutionException invalid) {
+                    malformedOutput.set(text);
+                    throw invalid;
+                }
+            });
+        } catch (TaskExecutionAbort primaryFailure) {
+            String rawMalformed = malformedOutput.get();
+            if (rawMalformed == null || !"AGENT_INVALID_DECISION".equals(primaryFailure.code())) {
+                throw primaryFailure;
+            }
+            if (state.settings == null || !state.settings.effectiveDecisionRepairEnabled()) {
+                throw primaryFailure;
+            }
+            if (state.request.cancellationProbe().isCancellationRequested()
+                    || !clock.instant().isBefore(state.request.deadlineAt())) {
+                state.boundary();
+                throw primaryFailure;
+            }
+            List<LlmMessage> repairMessages;
+            try {
+                repairMessages = prompts.decisionRepair(state.request, rawMalformed);
+            } catch (TaskExecutionAbort contextExceeded) {
+                throw primaryFailure;
+            }
+            int repairCap = optionalOutputCap(
+                    state, repairMessages, reservedForFinal, desiredDecisionCap, state.decisionResponseSchema);
+            if (repairCap < 1) {
+                // Insufficient remaining token budget after reserving final output: do not trigger repair.
+                throw primaryFailure;
+            }
+            return callLlm(state, repairMessages, repairCap, LlmCallType.DECISION_REPAIR,
+                    text -> parser.parse(text, allowedTools));
+        }
+    }
+
     private <T> T callLlm(State state, List<LlmMessage> messages, int cap,
             LlmCallType type, Function<String, T> validation) {
         state.boundary();
-        StepHandle step = startStep(state, type.requiredStepType(),
-                type == LlmCallType.DECISION ? "Model decision" : "Final answer generation");
+        boolean isDecisionLike = type == LlmCallType.DECISION || type == LlmCallType.DECISION_REPAIR;
+        String stepTitle = switch (type) {
+            case DECISION -> "Model decision";
+            case DECISION_REPAIR -> "Repair malformed model decision";
+            case FINAL_GENERATION -> "Final answer generation";
+        };
+        StepHandle step = startStep(state, type.requiredStepType(), stepTitle);
         var model = state.request.executionSnapshot().chatModel();
-        LlmResponseSchema responseSchema = type == LlmCallType.DECISION ? state.decisionResponseSchema : null;
+        LlmResponseSchema responseSchema = isDecisionLike ? state.decisionResponseSchema : null;
         String format = state.settings == null ? decisionResponseFormat
                 : "JSON_OBJECT".equals(state.settings.decisionResponseFormat()) ? "json_object" : null;
         String thinking = state.settings == null ? thinkingMode
@@ -333,9 +391,9 @@ public final class TaskSnapshotAgentExecutor {
         Integer timeout = state.settings == null ? null : state.settings.modelCallTimeoutSeconds();
         LlmChatRequest request = new LlmChatRequest(model.provider(), model.model(), messages,
                 model.temperature(), model.topP(), cap, responseSchema,
-                type == LlmCallType.DECISION ? format : null, thinking, timeout);
+                isDecisionLike ? format : null, thinking, timeout);
         ObjectNode requestJson = (ObjectNode) mapper.valueToTree(request);
-        if (type == LlmCallType.DECISION) {
+        if (isDecisionLike) {
             requestJson.put("decisionProtocolMode", AgentExecutionSettingsPolicy.STRICT_JSON);
         }
         long started = System.nanoTime();
@@ -396,25 +454,29 @@ public final class TaskSnapshotAgentExecutor {
                 state.account(callUsage);
             }
             TaskExecutionAbort abort = asAbort(ex, "AGENT_LLM_FAILED", "Model call failed");
-            // Failed decision records deliberately have no raw response body: malformed JSON
+            // Failed decision/repair records deliberately have no raw response body: malformed JSON
             // cannot trigger the Trace JSON sanitizer and replace the original safe failure.
             state.recorder.recordLlmCall(llmRecord(step, type, request, requestJson, result,
                     callUsage, elapsed(started), null, abort, failureMetadata));
             failStep(state, step, abort);
             throw abort;
         }
-        String traceResponse = type == LlmCallType.DECISION ? safeDecision((AgentDecision) validated) : result.content();
+        String traceResponse = isDecisionLike ? safeDecision((AgentDecision) validated) : result.content();
         state.recorder.recordLlmCall(llmRecord(step, type, request, requestJson, result,
                 callUsage, elapsed(started), traceResponse, null));
         ObjectNode summary = mapper.createObjectNode().put("totalTokens", callUsage.totalTokens())
                 .put("usageQuality", callUsage.quality().name());
-        if (type == LlmCallType.DECISION) {
+        if (isDecisionLike) {
             summary.put("decisionType", validated instanceof ToolCallDecision ? "CALL_TOOL" : "FINISH");
             summary.put("decisionProtocolMode", AgentExecutionSettingsPolicy.STRICT_JSON);
+            if (type == LlmCallType.DECISION_REPAIR) {
+                summary.put("repaired", true);
+                summary.put("repairAttempt", 1);
+            }
         }
         state.recorder.completeStep(step, new StepSummary(summary));
         state.activeStep = null;
-        if (type == LlmCallType.DECISION) {
+        if (isDecisionLike) {
             state.recorder.appendEvent(event(TaskEventType.DECISION_FINISHED, summary.put("stepId", step.stepId())));
         }
         return validated;
@@ -966,14 +1028,19 @@ public final class TaskSnapshotAgentExecutor {
 
     private int outputCap(State state, List<LlmMessage> messages, int reserved, int desired,
             LlmResponseSchema responseSchema) {
+        int result = optionalOutputCap(state, messages, reserved, desired, responseSchema);
+        if (result < 1) throw tokenExhausted();
+        return result;
+    }
+
+    private int optionalOutputCap(State state, List<LlmMessage> messages, int reserved, int desired,
+            LlmResponseSchema responseSchema) {
         state.boundary();
         int input = estimatedInputTokens(messages, responseSchema);
         long available = (long) state.request.executionSnapshot().agent().maxTotalTokens()
                 - state.usage().totalTokens() - input - reserved;
         long contextAvailable = (long) state.request.executionSnapshot().chatModel().contextWindow() - input;
-        int result = (int) Math.min(desired, Math.min(available, contextAvailable));
-        if (result < 1) throw tokenExhausted();
-        return result;
+        return (int) Math.min(desired, Math.min(available, contextAvailable));
     }
 
     private int estimatedInputTokens(List<LlmMessage> messages, LlmResponseSchema responseSchema) {

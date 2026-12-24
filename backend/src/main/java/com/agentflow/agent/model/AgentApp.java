@@ -76,6 +76,9 @@ public class AgentApp {
     @TableField("final_streaming_enabled")
     private Boolean finalStreamingEnabled;
 
+    @TableField("decision_repair_enabled")
+    private Boolean decisionRepairEnabled;
+
     private String status;
 
     /** Internal extension data. V30 never accepts or returns this field. */
@@ -225,6 +228,10 @@ public class AgentApp {
     public Boolean getFinalStreamingEnabled() { return finalStreamingEnabled; }
 
     public void setFinalStreamingEnabled(Boolean value) { finalStreamingEnabled = value; }
+
+    public Boolean getDecisionRepairEnabled() { return decisionRepairEnabled; }
+
+    public void setDecisionRepairEnabled(Boolean value) { decisionRepairEnabled = value; }
 
     public String getStatus() {
         return status;

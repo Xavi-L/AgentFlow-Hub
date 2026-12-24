@@ -31,6 +31,7 @@ public class TaskExecutionProperties {
     private String decisionProtocolMode = "STRICT_JSON";
     private String retrievalMode = "VECTOR_ONLY";
     private boolean finalStreamingEnabled;
+    private boolean decisionRepairEnabled;
     @Min(1)
     @Max(16384)
     private Integer finalMaxOutputTokens;
@@ -70,6 +71,14 @@ public class TaskExecutionProperties {
 
     public void setFinalStreamingEnabled(boolean finalStreamingEnabled) {
         this.finalStreamingEnabled = finalStreamingEnabled;
+    }
+
+    public boolean isDecisionRepairEnabled() {
+        return decisionRepairEnabled;
+    }
+
+    public void setDecisionRepairEnabled(boolean decisionRepairEnabled) {
+        this.decisionRepairEnabled = decisionRepairEnabled;
     }
 
     public String getDecisionProtocolMode() {

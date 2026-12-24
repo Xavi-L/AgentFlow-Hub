@@ -61,7 +61,8 @@ public final class UpdateAgentAppRequestDeserializer extends StdDeserializer<Upd
                 nullableInteger(body, "modelCallTimeoutSeconds", parser),
                 nullableText(body, "decisionProtocolMode", parser),
                 nullableText(body, "retrievalMode", parser),
-                nullableBoolean(body, "finalStreamingEnabled", parser)
+                nullableBoolean(body, "finalStreamingEnabled", parser),
+                nullableBoolean(body, "decisionRepairEnabled", parser)
         );
     }
 

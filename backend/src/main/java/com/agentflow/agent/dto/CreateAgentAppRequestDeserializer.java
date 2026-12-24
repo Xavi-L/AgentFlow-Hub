@@ -31,7 +31,8 @@ public final class CreateAgentAppRequestDeserializer extends StdDeserializer<Cre
             "modelCallTimeoutSeconds",
             "decisionProtocolMode",
             "retrievalMode",
-            "finalStreamingEnabled"
+            "finalStreamingEnabled",
+            "decisionRepairEnabled"
     );
 
     public CreateAgentAppRequestDeserializer() {
@@ -78,7 +79,8 @@ public final class CreateAgentAppRequestDeserializer extends StdDeserializer<Cre
                 optionalInteger(body, "modelCallTimeoutSeconds", parser),
                 optionalText(body, "decisionProtocolMode", parser),
                 optionalText(body, "retrievalMode", parser),
-                optionalBoolean(body, "finalStreamingEnabled", parser)
+                optionalBoolean(body, "finalStreamingEnabled", parser),
+                optionalBoolean(body, "decisionRepairEnabled", parser)
         );
     }
 

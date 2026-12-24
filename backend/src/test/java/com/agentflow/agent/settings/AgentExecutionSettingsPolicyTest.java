@@ -204,6 +204,16 @@ class AgentExecutionSettingsPolicyTest {
         var rerankResolved = configuredPolicy.resolve(rerankRequested);
         assertThat(rerankResolved.retrievalMode()).isEqualTo("HYBRID_RRF_RERANK");
         assertThat(rerankResolved.sources()).containsEntry("retrievalMode", "AGENT_OVERRIDE");
+
+        // V1.3-C decisionRepairEnabled defaults to false and honors explicit overrides.
+        assertThat(policy.executionOptions("local-model").defaults().decisionRepairEnabled()).isFalse();
+        assertThat(policy.resolve(agent()).effectiveDecisionRepairEnabled()).isFalse();
+        assertThat(policy.resolve(agent()).sources()).containsEntry("decisionRepairEnabled", "DEPLOYMENT_DEFAULT");
+        AgentApp repairEnabled = agent();
+        repairEnabled.setDecisionRepairEnabled(true);
+        var repairResolved = policy.resolve(repairEnabled);
+        assertThat(repairResolved.effectiveDecisionRepairEnabled()).isTrue();
+        assertThat(repairResolved.sources()).containsEntry("decisionRepairEnabled", "AGENT_OVERRIDE");
     }
 
     private static AgentApp agent() {

@@ -130,8 +130,13 @@ public class AgentExecutionSettingsPolicy {
                 ? options.defaults().finalStreamingEnabled()
                 : streamingOverride;
         sources.put("finalStreamingEnabled", streamingOverride == null ? "DEPLOYMENT_DEFAULT" : "AGENT_OVERRIDE");
+        Boolean repairOverride = agent.getDecisionRepairEnabled();
+        boolean decisionRepair = repairOverride == null
+                ? options.defaults().decisionRepairEnabled()
+                : repairOverride;
+        sources.put("decisionRepairEnabled", repairOverride == null ? "DEPLOYMENT_DEFAULT" : "AGENT_OVERRIDE");
         return new ResolvedAgentExecutionSettings(POLICY_VERSION, decision, finalCap, format, thinking,
-                timeout, sources, protocolMode, retrievalMode, finalStreaming);
+                timeout, sources, protocolMode, retrievalMode, finalStreaming, decisionRepair);
     }
 
     public AgentExecutionOptionsResponse executionOptions(String modelName) {
@@ -169,7 +174,8 @@ public class AgentExecutionSettingsPolicy {
         return new AgentExecutionOptionsResponse(POLICY_VERSION, model,
                 new AgentExecutionOptionsResponse.Defaults(defaults.getDecisionMaxOutputTokens(),
                         defaults.getFinalMaxOutputTokens(), format, thinking, defaultTimeoutSeconds(),
-                        protocolMode, retrievalMode, defaults.isFinalStreamingEnabled()),
+                        protocolMode, retrievalMode, defaults.isFinalStreamingEnabled(),
+                        defaults.isDecisionRepairEnabled()),
                 new AgentExecutionOptionsResponse.Limits(policy.getMaxOutputTokens(),
                         policy.getMaxModelCallTimeoutSeconds()), capabilities);
     }

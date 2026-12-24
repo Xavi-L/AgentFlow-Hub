@@ -127,6 +127,17 @@ class AgentConfigurationTest {
         assertThat(hash(inherited)).isNotEqualTo(hash(streamingOn));
         assertThat(hash(streamingOn)).isNotEqualTo(hash(streamingOff));
         assertThat(streamingOn.toExecutionAgent(9, "ACTIVE").getFinalStreamingEnabled()).isTrue();
+
+        var repairOn = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, null, null, null, Boolean.TRUE),
+                List.of(), List.of());
+        var repairOff = new AgentConfiguration("system", inherited.model(), inherited.budgets(),
+                new AgentConfiguration.Overrides(null, null, null, null, null, null, null, null, Boolean.FALSE),
+                List.of(), List.of());
+        assertThat(hash(inherited)).isNotEqualTo(hash(repairOn));
+        assertThat(hash(repairOn)).isNotEqualTo(hash(repairOff));
+        assertThat(repairOn.toExecutionAgent(9, "ACTIVE").getDecisionRepairEnabled()).isTrue();
+        assertThat(repairOff.toExecutionAgent(9, "ACTIVE").getDecisionRepairEnabled()).isFalse();
     }
 
     private String hash(AgentConfiguration config) { return ConfigCanonicalJson.sha256(json.valueToTree(config)); }

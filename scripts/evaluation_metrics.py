@@ -114,7 +114,7 @@ def trace_problems(trace):
     for step in trace["steps"]:
         if any(not isinstance(step.get(key), list) for key in ("llmCalls", "ragRetrievals", "toolCalls")):
             reasons.append("TRACE_CALL_COLLECTION_MISSING")
-        required = {"PRE_RETRIEVAL": "ragRetrievals", "LLM_DECISION": "llmCalls", "LLM_FINAL_GENERATION": "llmCalls", "TOOL_CALL": "toolCalls"}.get(step.get("stepType"))
+        required = {"PRE_RETRIEVAL": "ragRetrievals", "LLM_DECISION": "llmCalls", "LLM_DECISION_REPAIR": "llmCalls", "LLM_FINAL_GENERATION": "llmCalls", "TOOL_CALL": "toolCalls"}.get(step.get("stepType"))
         if step.get("status") == "SUCCESS" and required and not step.get(required):
             reasons.append("TRACE_SUCCESS_STEP_CALL_MISSING")
         for query in step.get("ragRetrievals", []):

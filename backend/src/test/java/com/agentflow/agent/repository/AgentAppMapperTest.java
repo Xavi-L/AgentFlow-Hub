@@ -93,6 +93,7 @@ class AgentAppMapperTest {
                 "decision_protocol_mode = ?",
                 "retrieval_mode = ?",
                 "final_streaming_enabled = ?",
+                "decision_repair_enabled = ?",
                 "updated_at = ?"
         ).doesNotContain(
                 "id =",
@@ -124,6 +125,7 @@ class AgentAppMapperTest {
                         "agent.decisionProtocolMode",
                         "agent.retrievalMode",
                         "agent.finalStreamingEnabled",
+                        "agent.decisionRepairEnabled",
                         "agent.updatedAt",
                         "agentId",
                         "userId"

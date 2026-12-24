@@ -110,7 +110,7 @@ public class TaskEpisodeQueryService {
             if ("SUCCESS".equals(step.path("status").asText())) {
                 String expected = switch (step.path("stepType").asText()) {
                     case "PRE_RETRIEVAL" -> "ragRetrievals";
-                    case "LLM_DECISION", "LLM_FINAL_GENERATION" -> "llmCalls";
+                    case "LLM_DECISION", "LLM_DECISION_REPAIR", "LLM_FINAL_GENERATION" -> "llmCalls";
                     case "TOOL_CALL" -> isCachedToolReuse(step) ? null : "toolCalls";
                     default -> null;
                 };

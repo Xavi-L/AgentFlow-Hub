@@ -233,7 +233,7 @@ public class ExecutionRecorderTransactionService {
         if (input.responseText() == null) {
             return null;
         }
-        return input.callType() == LlmCallType.DECISION
+        return input.callType() == LlmCallType.DECISION || input.callType() == LlmCallType.DECISION_REPAIR
                 ? sanitizer.sanitizeDecisionResponse(input.responseText(), "LLM decision response")
                 : sanitizer.sanitizeLargeText(input.responseText(), "LLM final response");
     }

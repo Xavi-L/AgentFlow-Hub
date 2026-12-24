@@ -111,6 +111,8 @@ agentflow:
       retrieval-mode: ${AGENTFLOW_TASK_RETRIEVAL_MODE:VECTOR_ONLY}
       # V1.3-B default final-answer streaming toggle (applies only to LLM_FINAL_GENERATION).
       final-streaming-enabled: ${AGENTFLOW_TASK_FINAL_STREAMING_ENABLED:false}
+      # V1.3-C default explicit single-attempt decision repair toggle (STRICT_JSON only; default false).
+      decision-repair-enabled: ${AGENTFLOW_TASK_DECISION_REPAIR_ENABLED:false}
       # Inherited final output cap (1..16384); empty uses the task's frozen final reserve.
       final-max-output-tokens: ${AGENTFLOW_TASK_FINAL_MAX_OUTPUT_TOKENS:}
       # V1.1-B deterministic sliding-window bounds for multi-turn conversation history.

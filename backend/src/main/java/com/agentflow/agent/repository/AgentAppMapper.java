@@ -39,6 +39,7 @@ public interface AgentAppMapper extends BaseMapper<AgentApp> {
                    decision_protocol_mode,
                    retrieval_mode,
                    final_streaming_enabled,
+                   decision_repair_enabled,
                    status,
                    created_at,
                    updated_at
@@ -77,6 +78,7 @@ public interface AgentAppMapper extends BaseMapper<AgentApp> {
                    decision_protocol_mode,
                    retrieval_mode,
                    final_streaming_enabled,
+                   decision_repair_enabled,
                    status,
                    created_at,
                    updated_at
@@ -98,7 +100,7 @@ public interface AgentAppMapper extends BaseMapper<AgentApp> {
     @Select("""
             SELECT id, name, description, system_prompt, model_provider, model_name,
                    temperature, top_p, max_steps, max_tool_calls, max_tokens,
-                   timeout_seconds, decision_max_output_tokens, final_max_output_tokens, decision_response_format, thinking_mode, model_call_timeout_seconds, decision_protocol_mode, retrieval_mode, final_streaming_enabled,
+                   timeout_seconds, decision_max_output_tokens, final_max_output_tokens, decision_response_format, thinking_mode, model_call_timeout_seconds, decision_protocol_mode, retrieval_mode, final_streaming_enabled, decision_repair_enabled,
                    status, created_at, updated_at
             FROM agent_app
             WHERE id = #{agentId}
@@ -133,6 +135,7 @@ public interface AgentAppMapper extends BaseMapper<AgentApp> {
                 decision_protocol_mode = #{agent.decisionProtocolMode,jdbcType=VARCHAR},
                 retrieval_mode = #{agent.retrievalMode,jdbcType=VARCHAR},
                 final_streaming_enabled = #{agent.finalStreamingEnabled,jdbcType=BOOLEAN},
+                decision_repair_enabled = #{agent.decisionRepairEnabled,jdbcType=BOOLEAN},
                 updated_at = #{agent.updatedAt}
             WHERE id = #{agentId}
               AND user_id = #{userId}

@@ -343,5 +343,23 @@ class EvaluationBTest(unittest.TestCase):
         with self.assertRaisesRegex(E.EvaluationError, "TIME_INVALID"):
             M.append_judgment(E, d, j)
 
+    def test_decision_repair_step_is_validated_by_trace_problems(self):
+        t = trace()
+        t["task"]["decisionTurnsUsed"] = 1
+        t["steps"] = [
+            {"stepIndex": 0, "stepType": "LLM_DECISION", "status": "FAILED",
+             "llmCalls": [{"id": "d1", "status": "FAILED", "callType": "DECISION"}],
+             "ragRetrievals": [], "toolCalls": []},
+            {"stepIndex": 1, "stepType": "LLM_DECISION_REPAIR", "status": "SUCCESS",
+             "llmCalls": [{"id": "r1", "status": "SUCCESS", "callType": "DECISION_REPAIR"}],
+             "ragRetrievals": [], "toolCalls": []},
+            {"stepIndex": 2, "stepType": "LLM_FINAL_GENERATION", "status": "SUCCESS",
+             "llmCalls": [{"id": "f1", "status": "SUCCESS", "callType": "FINAL_GENERATION"}],
+             "ragRetrievals": [], "toolCalls": []},
+        ]
+        self.assertEqual([], M.trace_problems(t))
+        t["steps"][1]["llmCalls"] = []
+        self.assertIn("TRACE_SUCCESS_STEP_CALL_MISSING", M.trace_problems(t))
+
 if __name__ == "__main__":
     unittest.main()

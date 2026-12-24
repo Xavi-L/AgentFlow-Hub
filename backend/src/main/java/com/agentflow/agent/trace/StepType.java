@@ -4,6 +4,7 @@ package com.agentflow.agent.trace;
 public enum StepType {
     PRE_RETRIEVAL,
     LLM_DECISION,
+    LLM_DECISION_REPAIR,
     TOOL_CALL,
     LLM_FINAL_GENERATION
 }

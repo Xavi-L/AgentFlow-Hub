@@ -33,14 +33,15 @@ public record UpdateAgentAppRequest(
         Integer modelCallTimeoutSeconds,
         String decisionProtocolMode,
         String retrievalMode,
-        Boolean finalStreamingEnabled
+        Boolean finalStreamingEnabled,
+        Boolean decisionRepairEnabled
 ) {
     /** Source compatibility for callers that inherit all advanced settings. */
     public UpdateAgentAppRequest(Set<String> presentFields, String name, String description, String systemPrompt, String modelProvider, String modelName,
             BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
             Integer maxTokens, Integer timeoutSeconds) {
         this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
-                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null, null, null, null);
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, null, null, null, null, null, null, null, null, null);
     }
 
     /** Source compatibility for V51 callers before decisionProtocolMode existed. */
@@ -51,7 +52,7 @@ public record UpdateAgentAppRequest(
             Integer modelCallTimeoutSeconds) {
         this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
                 maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
-                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null, null, null);
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds, null, null, null, null);
     }
 
     /** Source compatibility for V1.1/V1.2 callers before retrievalMode existed. */
@@ -63,7 +64,7 @@ public record UpdateAgentAppRequest(
         this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
                 maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
                 finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
-                decisionProtocolMode, null, null);
+                decisionProtocolMode, null, null, null);
     }
 
     /** Source compatibility for V1.3-A callers before finalStreamingEnabled existed. */
@@ -75,7 +76,20 @@ public record UpdateAgentAppRequest(
         this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
                 maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
                 finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
-                decisionProtocolMode, retrievalMode, null);
+                decisionProtocolMode, retrievalMode, null, null);
+    }
+
+    /** Source compatibility for V1.3-B callers before decisionRepairEnabled existed. */
+    public UpdateAgentAppRequest(Set<String> presentFields, String name, String description, String systemPrompt, String modelProvider, String modelName,
+            BigDecimal temperature, BigDecimal topP, Integer maxSteps, Integer maxToolCalls,
+            Integer maxTokens, Integer timeoutSeconds, Integer decisionMaxOutputTokens,
+            Integer finalMaxOutputTokens, String decisionResponseFormat, String thinkingMode,
+            Integer modelCallTimeoutSeconds, String decisionProtocolMode, String retrievalMode,
+            Boolean finalStreamingEnabled) {
+        this(presentFields, name, description, systemPrompt, modelProvider, modelName, temperature, topP,
+                maxSteps, maxToolCalls, maxTokens, timeoutSeconds, decisionMaxOutputTokens,
+                finalMaxOutputTokens, decisionResponseFormat, thinkingMode, modelCallTimeoutSeconds,
+                decisionProtocolMode, retrievalMode, finalStreamingEnabled, null);
     }
 
     static final Set<String> CONFIG_FIELDS = Set.of(
@@ -97,7 +111,8 @@ public record UpdateAgentAppRequest(
             "modelCallTimeoutSeconds",
             "decisionProtocolMode",
             "retrievalMode",
-            "finalStreamingEnabled"
+            "finalStreamingEnabled",
+            "decisionRepairEnabled"
     );
 
     public UpdateAgentAppRequest {
@@ -163,4 +178,5 @@ public record UpdateAgentAppRequest(
     public boolean decisionProtocolModePresent() { return presentFields.contains("decisionProtocolMode"); }
     public boolean retrievalModePresent() { return presentFields.contains("retrievalMode"); }
     public boolean finalStreamingEnabledPresent() { return presentFields.contains("finalStreamingEnabled"); }
+    public boolean decisionRepairEnabledPresent() { return presentFields.contains("decisionRepairEnabled"); }
 }

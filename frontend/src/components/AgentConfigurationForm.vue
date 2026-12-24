@@ -33,6 +33,9 @@ const streamingSupported = computed(() => options.value?.capabilities.streamingS
 const effectiveStreaming = computed(() => props.draft.finalStreamingEnabled === ''
   ? (options.value?.defaults.finalStreamingEnabled ?? false)
   : props.draft.finalStreamingEnabled === 'true')
+const effectiveDecisionRepair = computed(() => props.draft.decisionRepairEnabled === ''
+  ? (options.value?.defaults.decisionRepairEnabled ?? false)
+  : props.draft.decisionRepairEnabled === 'true')
 const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens == null ? '自动（按最终回答预留）' : `${options.value.defaults.finalMaxOutputTokens} tokens`)
 </script>
 
@@ -115,6 +118,15 @@ const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens
           </select>
           <small id="hint-final-streaming" class="muted">{{ source(draft.finalStreamingEnabled) }}<template v-if="options"> · 部署默认：{{ options.defaults.finalStreamingEnabled ? '开启' : '关闭' }}</template>。流式仅作用于最终回答阶段，经时间/字节批聚合落盘并保持断线游标恢复与引用校验一致。</small>
         </div>
+        <div>
+          <label for="agent-decisionRepairEnabled">决策格式显式修复</label>
+          <select id="agent-decisionRepairEnabled" v-model="draft.decisionRepairEnabled" aria-describedby="hint-decision-repair">
+            <option value="">继承部署默认</option>
+            <option value="false">关闭（严格 JSON 失败即终止）</option>
+            <option value="true">开启（每轮最多 1 次显式修复）</option>
+          </select>
+          <small id="hint-decision-repair" class="muted">{{ source(draft.decisionRepairEnabled) }}<template v-if="options"> · 部署默认：{{ options.defaults.decisionRepairEnabled ? '开启' : '关闭' }}</template>。仅作用于 STRICT_JSON 模式，单轮最多 1 次并独立记录 LLM_DECISION_REPAIR 与完整 Token 预算消耗。</small>
+        </div>
       </div>
       <div v-if="options && !advancedError && reserve !== undefined" class="execution-summary" data-testid="agent-execution-effective" aria-live="polite">
         <strong>当前有效配置</strong>
@@ -124,6 +136,7 @@ const finalDefault = computed(() => options.value?.defaults.finalMaxOutputTokens
           <div><dt>决策协议模式</dt><dd>{{ protocols[draft.decisionProtocolMode || options.defaults.decisionProtocolMode] }}（{{ source(draft.decisionProtocolMode) }}）</dd></div>
           <div><dt>RAG 检索模式</dt><dd>{{ retrievalLabels[draft.retrievalMode || defaultRetrievalMode] }}（{{ source(draft.retrievalMode) }}）</dd></div>
           <div><dt>流式最终生成</dt><dd>{{ effectiveStreaming ? '开启' : '关闭' }}（{{ source(draft.finalStreamingEnabled) }}）</dd></div>
+          <div><dt>决策格式显式修复</dt><dd>{{ effectiveDecisionRepair ? '开启（最多 1 次）' : '关闭' }}（{{ source(draft.decisionRepairEnabled) }}）</dd></div>
           <div><dt>决策格式 / 思考策略</dt><dd>{{ formats[draft.decisionResponseFormat || options.defaults.decisionResponseFormat] }} / {{ thinking[draft.thinkingMode || options.defaults.thinkingMode] }}</dd></div>
           <div><dt>单次模型调用 / 任务总超时</dt><dd>{{ effectiveTimeout }} 秒 / {{ draft.timeoutSeconds }} 秒</dd></div></dl>
         <p class="muted">以上为配置上限。每次实际输出额度仍受任务剩余总预算、上下文空间和最终回答预留限制。提高输出上限会消耗更多预算与时间。</p>
