@@ -171,7 +171,7 @@ class AgentExecutionTracePostgresIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE success",
                 Integer.class
-        )).isEqualTo(28);
+        )).isEqualTo(31);
         assertThat(jdbc.queryForObject(
                 """
                 SELECT count(*)

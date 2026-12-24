@@ -22,6 +22,7 @@ export V13B_BACKEND_PORT=${V13B_BACKEND_PORT:-18084}
 export V13B_FRONTEND_PORT=${V13B_FRONTEND_PORT:-5194}
 export V13B_PG_USER=v13b_fixture
 export V13B_PG_DB=agentflow_v13b_browser
+export V13B_BROWSER=1
 export V13B_FRONTEND_URL="http://127.0.0.1:$V13B_FRONTEND_PORT"
 export V13B_BROWSER_ARTIFACTS="$V13B_CONTROL_DIR/browser-artifacts"
 export V13B_USERNAME="v13b_browser"

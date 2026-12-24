@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type Page } from '@playwright/test'
 
+test.skip(!process.env.V13B_BROWSER, 'Requires scripts/v13b-streaming-acceptance.sh')
+
 const BACKEND_URL = `http://127.0.0.1:${process.env.V13B_BACKEND_PORT || '18084'}`
 const PG_BIN = process.env.V13B_PG_BIN || '/Library/PostgreSQL/18/bin'
 const PG_PORT = process.env.V13B_PG_PORT || '55484'

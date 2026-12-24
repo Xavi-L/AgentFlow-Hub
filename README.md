@@ -263,6 +263,31 @@ python3 scripts/evaluation-with-ide-env.py --target v12c # V1.2-C：真实 glm-5
 
 完整 5/5 门禁核对见 [V1.2 Release Gate](release-docs/V1.2_RELEASE_GATE.md) 与 [V1.2 发布说明](release-docs/V1.2_RELEASE_NOTES.md)。
 
+## V1.3 Hybrid Search / Rerank、流式最终生成与决策自愈
+
+V1.3 在既有 PostgreSQL + Qdrant + Spring Boot + Vue 3 架构上零新增运维中间件完成了三项核心工程打磨：
+
+1. **零新中间件 Hybrid Search 与可选 Rerank（V1.3-A，`V29` 迁移）**：
+   - 基于 PostgreSQL 原生 `pg_trgm` + `to_tsvector('simple', content)` GIN 索引执行快照词法检索，与 Qdrant 向量检索共享同一冻结 `(document_id, vector_generation)` 和 owner 护栏，经确定性 RRF（`k=60`，有界 Top-M `<= 20`）融合；
+   - 新增窄接口 `RerankGateway` / `HttpRerankGateway`（`AGENTFLOW_RAG_RERANK_*`，默认关闭），支持 `VECTOR_ONLY` / `HYBRID_RRF` / `HYBRID_RRF_RERANK` 三模式，并通过 V0.3 Evaluation CLI 完成三臂 `COMPARABLE` 基线对比验证。
+2. **Provider Token Streaming 最终生成（V1.3-B，`V30` 迁移）**：
+   - 仅对 `LLM_FINAL_GENERATION` 开启真实 SSE 流式生成（`LLM_DECISION` 保持同步），携带 `stream_options.include_usage=true` 并记录首字延迟 `firstTokenLatencyMs`（TTFT）；
+   - 通过 `StreamChunkAggregator`（`>= 150ms` 或 `>= 256B` 双阈值、Unicode 码点安全切分 `<= 16 KiB`）以独立短事务落盘 `ANSWER_CHUNK`（严禁逐 token 写库），兼顾首字体验、断网重连零丢失零重复与终态 citation 白名单权威收敛。
+3. **显式 Decision Repair（V1.3-C，`V31` 迁移）**：
+   - 严格保持 `AgentDecisionParser` 零妥协，同步演进 `V19` `agent_step` / `llm_call_log` 生成列 `expected_step_type` 与复合外键 `fk_llm_call_log_step_task_type`；
+   - 新增默认关闭的 `decisionRepairEnabled`（仅用于 `STRICT_JSON`），在满足预算与期限守卫时每轮最多触发 `1` 次独立 `LLM_DECISION_REPAIR` 步骤并全量记入 Token 与 Trace/Episode 审计。
+
+V1.3 独立验收入口：
+
+```bash
+bash scripts/v13a-hybrid-rag-acceptance.sh             # V1.3-A：PG18 双路快照检索/RRF/Rerank 隔离验收（43/43）
+bash scripts/v13a-eval-hybrid-acceptance.sh            # V1.3-A：官方 V0.3 Evaluation CLI 三臂基线对比（VECTOR_ONLY vs HYBRID_RRF vs HYBRID_RRF_RERANK）
+bash scripts/v13b-streaming-acceptance.sh              # V1.3-B：PG18 + HTTP SSE 线协议 + 真实 Chromium 5 场景流式 E2E
+bash scripts/v13c-decision-repair-acceptance.sh        # V1.3-C：PG18 V31 复合外键/单次修复/预算护栏 + Evaluation CLI 验收
+```
+
+完整 4/4 门禁核对见 [V1.3 Release Gate](release-docs/V1.3_RELEASE_GATE.md) 与 [V1.3 发布说明](release-docs/V1.3_RELEASE_NOTES.md)。
+
 ## 仓库与交付
 
 `backend/` 为服务端，`frontend/` 为页面，`scripts/` 为独立验收入口，`V0.1-slice-docs/` 保存
